@@ -1301,6 +1301,12 @@ function vCot(id) {
   $('cFull').onclick = $('cFull2').onclick = async () => { if (await saveCot(true)) location.hash = 'cp-' + c.id; };
   $('cDoc').onclick = $('cDoc2').onclick = async () => { const go2 = async () => { if (await saveCot(true)) location.hash = 'cd-' + c.id; }; if (c._revisado) go2(); else revisarIndices(go2); };
   $('cDel').onclick = () => { if (confirm(`¿Eliminar la cotización ${nCot(c)}?`)) guardar(async () => { await del('cotizaciones', c.id); COT = null; location.hash = 'cotizar'; }, 'Cotización eliminada'); };
+  $('cR').addEventListener('change', () => {   // cambiar la rev a mano: la misma cotización pasa a ser la nueva revisión, con fecha de hoy
+    const src = byId('cotizaciones', c.id), nv = num(val('cR')) || 0;
+    if (!src || nv <= (src.rev || 0)) return;
+    if (D.cotizaciones.some(x => x.numero === c.numero && x.rev === nv && x.id !== c.id)) { alert(`Ya existe la ${c.numero} rev_${nv}.`); c.rev = src.rev; $('cR').value = src.rev; return; }
+    if (c.fecha !== todayISO()) { c.fecha = todayISO(); if ($('cF')) $('cF').value = c.fecha; toast(`rev_${nv}: fecha actualizada a hoy (${fd(c.fecha)}). Guarde con 💾.`); }
+  });
   $('cRev').onclick = () => copiaCot(c.numero, Math.max(...D.cotizaciones.filter(x => x.numero === c.numero).map(x => x.rev)) + 1);
   $('cDup').onclick = () => copiaCot(nextNumero(), 0);
   if ($('cArr')) $('cArr').onclick = () => pasarArriendo();
@@ -1498,7 +1504,10 @@ async function saveCot(silent) {
   if (o.estado === 'enviada' && !c.fecha_envio) o.fecha_envio = todayISO();
   if (o.estado === 'adjudicada' && D.cotizaciones.some(x => 'fecha_adjudicacion' in x) && !c.fecha_adjudicacion) o.fecha_adjudicacion = todayISO();
   try { const r = await upd('cotizaciones', c.id, o); syncLic(r);
-    if (['enviada', 'adjudicada'].includes(o.estado)) for (const x of D.cotizaciones.filter(x => x.numero === c.numero && x.id !== c.id && x.rev < (c.rev || 0) && x.estado === 'enviada')) {
+    const viejas = ['enviada', 'adjudicada'].includes(o.estado) ? D.cotizaciones.filter(x => x.numero === c.numero && x.id !== c.id && x.rev < (c.rev || 0) && ['enviada', 'borrador'].includes(x.estado) && !x.arriendo_id) : [];
+    const borrar = viejas.length && confirm(`La ${viejas.map(x => 'rev_' + x.rev).join(', ')} quedó reemplazada por la rev_${c.rev}.\n\n¿Eliminarla del sistema?\n\nAceptar: se elimina (guarde el PDF si lo necesita).\nCancelar: queda como Anulada (no suma en ningún total).`);
+    if (borrar) for (const x of viejas) { await del('cotizaciones', x.id); D.cotizaciones = D.cotizaciones.filter(y => y.id !== x.id); toast(`rev_${x.rev} eliminada (reemplazada por rev_${c.rev})`); }
+    else for (const x of viejas) {
       const rx = await upd('cotizaciones', x.id, {estado: 'anulada', notas: ((x.notas || '') + (x.notas ? ' · ' : '') + `Reemplazada por rev_${c.rev} (${fd(todayISO())})`).trim()}); const ix = D.cotizaciones.findIndex(y => y.id === x.id); if (ix >= 0) D.cotizaciones[ix] = rx || {...x, estado: 'anulada'};
       toast(`rev_${x.rev} quedó como Anulada (reemplazada por rev_${c.rev})`); } const i = D.cotizaciones.findIndex(x => x.id === c.id); D.cotizaciones[i] = r; const rv = c._revisado; COT = JSON.parse(JSON.stringify(r)); COT._revisado = rv; if (!silent) toast('Cotización guardada'); return true; }
   catch (e) { if (e.message === 'SESSION') { showLogin('Su sesión expiró.'); return false; } alert(e.message); return false; }
