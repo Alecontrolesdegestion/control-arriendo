@@ -2113,8 +2113,20 @@ function textosBase(c, S, minera) {
   cg.push(c.mostrar_iva ? 'Los valores netos se indican junto con el IVA correspondiente.' : 'Los valores antes indicados no incluyen IVA.');
   cg.push(`Se considera una validez de la oferta de ${V('validez')} días.`);
   T.consideraciones = `<p>Se consideran las siguientes condiciones generales y comerciales del servicio:</p><ul>${cg.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  if (soloMartillo(S)) {   // formato martillo (modelo cotización 1330): sin combustible, AdBlue ni operadores; cobro por días corridos
+    const dd = S.dias ? V('dias') : '30', eqs = S.lista.map(g => `<li>${capi(nombreEquipos(g.nombre, g.n)).replace(/\s+o similar$/i, '')} (${g.n} ${g.n === 1 ? 'unidad' : 'unidades'}).</li>`).join('');
+    const am = [`Arriendo de ${eqTxt.replace(/\s+o similar$/i, '')}, por un período de ${dd} días corridos.`, `Se considera como parte de nuestra oferta el siguiente equipo:<ul>${eqs}</ul>`,
+      `Se considera como parte de los aportes del servicio la mantención preventiva de engrasado cada 2 horas de uso y la asistencia mecánica en terreno, ${mantIncluida(c) ? 'la cual se considera realizar con el equipo de mantenimiento de faena que forma parte del servicio de selección de cover de Terracop' : 'realizada por el equipo de mantenimiento de Terracop'}.`,
+      'El suministro de punteros de desgaste se considera adicional al servicio y, dado que no se conoce el uso y duración de estos, serán cotizados como suministros cuando sean requeridos.'];
+    if (S.mov) am.push(`Se considera la movilización y desmovilización del equipo hasta ${V('faena')}.`);
+    T.alcance = `<p>De acuerdo con lo solicitado por ${V('cliente')}, la presente oferta considera el siguiente alcance de servicio:</p><ol type="a">${am.map(x => `<li>${x}</li>`).join('')}</ol>`;
+    T.exclusiones = '<p>Se consideran las siguientes exclusiones y aportes del mandante, no incluidos en la presente evaluación:</p><ol><li>Se excluye del alcance de la oferta la incorporación de supervisor y prevencionista de riesgos, dado que se considera un servicio de arriendo de equipo, el cual será administrado operativamente en sitio por el mandante.</li></ol>';
+    T.oferta_intro = '<p>De acuerdo con el alcance antes señalado, se considera la siguiente oferta económica por arriendo de equipo:</p>';
+    T.notas = `<p><b>Notas:</b></p><ol><li>La tarifa indicada considera un período de arriendo de ${dd} días corridos, de acuerdo con lo solicitado por el mandante.</li><li>El martillo hidráulico se cobra por días corridos de arriendo (${dd} días), independiente de las horas de uso y del turno de trabajo.</li></ol>`;
+  }
   return T;
 }
+const soloMartillo = S => !!(S && S.lista && S.lista.length && S.lista.every(g => mqFam(g.nombre) === 'martillo' || /martillo/i.test(g.nombre || '')));
 function agruparItems(items) {   // ítems iguales (misma descripción, unidad y precio) en una sola línea
   const out = []; let g = null;
   itemsVisibles(items).forEach(it => {
@@ -2152,9 +2164,9 @@ function chequeoEnvio(c, S, minera) {
   return L;
 }
 let CP = null, cpTimer = null;
-const tipoOp = S => S && S.opMix ? 'mixto' : S && !S.op ? 'sinop' : '';   // '' = con operador (la plantilla de siempre)
+const tipoOp = S => soloMartillo(S) ? 'martillo' : S && S.opMix ? 'mixto' : S && !S.op ? 'sinop' : '';   // '' = con operador (la plantilla de siempre)
 const claveTpl = (minera, S) => (minera ? 'plantilla_minera' : 'plantilla_particular') + (tipoOp(S) ? '_' + tipoOp(S) : '');
-const nomTpl = (minera, S) => (minera ? 'Minera / empresa' : 'Particular') + ({sinop: ' – sin operador', mixto: ' – con y sin operador'}[tipoOp(S)] || ' – con operador');
+const nomTpl = (minera, S) => (minera ? 'Minera / empresa' : 'Particular') + ({sinop: ' – sin operador', mixto: ' – con y sin operador', martillo: ' – martillo'}[tipoOp(S)] || ' – con operador');
 const plantillaGuardada = (minera, S) => { try { return JSON.parse(AJ(claveTpl(minera, S)) || '{}') || {}; } catch (e) { return {}; } };
 const divH = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return d; };
 const txtTpl = h => { const d = divH(h); d.querySelectorAll('[data-v]').forEach(x => { x.textContent = '{' + x.dataset.v + '}'; }); return d.textContent.replace(/\s+/g, ' ').trim(); };
@@ -2215,7 +2227,7 @@ async function docCompleto(id, fresco) {
     <label class="row small" style="margin:0;gap:6px">Plantilla <select id="cpPl" style="width:auto"><option value="minera">Minera / empresa (equipamiento minero, campamento)</option><option value="particular">Particular (más corta)</option></select></label>
     <label class="row small" style="margin:0;cursor:pointer;gap:6px;color:var(--ink);font-weight:400"><input type="checkbox" id="cpAg" style="width:auto" ${doc.agrupar ? 'checked' : ''}> Mostrar equipos iguales en una sola línea</label>
     <span class="row" style="gap:4px;margin:0" title="Seleccione el texto y elija el formato"><button class="sm" data-fmt="bold" title="Negrita (Ctrl+B)"><b>N</b></button><button class="sm" data-fmt="underline" title="Subrayado (Ctrl+U)"><u>S</u></button><button class="sm" data-fmt="justifyFull" title="Justificar">☰ Justificar</button><button class="sm" data-fmt="justifyLeft" title="Alinear a la izquierda">⇤ Izquierda</button><button class="sm" data-fmt="insertUnorderedList" title="Viñetas">• Viñetas</button></span>
-    <button class="sm" id="cpOrto" title="Revisa tildes y errores frecuentes">🔤 Revisar ortografía</button><span class="sp"></span><button id="cpTpl" title="Las próximas cotizaciones de este tipo partirán con estos textos">⭐ Usar como plantilla (${({sinop: 'sin operador', mixto: 'con y sin operador'})[tipoOp(S)] || 'con operador'})</button><button id="cpSave">💾 Guardar textos</button><button id="cpWord">⬇️ Word</button><button class="pri" id="cpPdf">🖨️ Guardar PDF</button></div>
+    <button class="sm" id="cpOrto" title="Revisa tildes y errores frecuentes">🔤 Revisar ortografía</button><span class="sp"></span><button id="cpTpl" title="Las próximas cotizaciones de este tipo partirán con estos textos">⭐ Usar como plantilla (${({sinop: 'sin operador', mixto: 'con y sin operador', martillo: 'martillo'})[tipoOp(S)] || 'con operador'})</button><button id="cpSave">💾 Guardar textos</button><button id="cpWord">⬇️ Word</button><button class="pri" id="cpPdf">🖨️ Guardar PDF</button></div>
     <div id="cpSt" class="small muted" style="margin-top:4px"></div></div>
     <div class="card noprint"><div class="small muted">Toque cualquier texto para corregirlo; para negrita, subrayado o justificar, seleccione el texto y use los botones N, S y ☰ (los errores de ortografía se marcan en rojo). Los datos <span style="border-bottom:2px dotted #3d7fd1">subrayados</span> (cliente, días, horas, faena…) y la tabla de precios vienen de la cotización: si la cambia, aquí se actualizan solos. Lo <span style="background:#fff3b8">amarillo</span> falta completarlo en la cotización. Archivo: <b>${txt(fname)}</b>. La barra de botones lo acompaña mientras baja por el documento.</div></div>
   ${chkHTML}
