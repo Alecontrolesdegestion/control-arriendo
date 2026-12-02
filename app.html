@@ -156,6 +156,7 @@ mark.cpfal{background:#fff3b8;color:inherit}
 @media print{mark.cpfal{background:none}.cpwrap{overflow:visible;padding:0}.cp .pg{width:auto;min-height:252mm;margin:0;padding:0;border:none;box-shadow:none;break-after:page}.cp .pg:last-child{break-after:auto}.cp [data-v]{border-bottom:none}.cp .cpfal{background:none}.cpx:hover,.cpx:focus{box-shadow:none;background:none}body.printcp main{max-width:none}}
 .ofwrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);padding:6px}
 a.btn{display:inline-block}
+.lic-tb{table-layout:fixed;width:100%}.lic-tb td{overflow-wrap:anywhere}.lic-tb thead th{position:sticky;top:0;z-index:2;background:#e9f0f8;padding:7px 8px}.lic-tb td{padding:6px 8px;font-size:13px}.lic-tb .chip{font-size:11.5px}
 </style>
 </head>
 <body>
@@ -2496,6 +2497,8 @@ const UNEG = [['maquinaria', 'Arriendo de maquinaria', 'Alejandro Osorio'], ['tr
 const REGS = [['licitacion', 'Licitación'], ['cotizacion', 'Cotización'], ['oportunidad', 'Oportunidad de negocio']];
 const unegLic = l => l.unidad_negocio || ((l.es_arriendo || (typeof lineaLic === 'function' && lineaLic(l) === 'maquinaria') || /^\s*(arriendo|bulldozer|excavadora|retroexcavadora|motoniveladora|martillo)/i.test(l.proyecto || '')) ? 'maquinaria'
   : /maestranza/i.test((l.tipo_servicio || '') + ' ' + (l.unidad || '')) ? 'maestranza' : /transporte/i.test((l.tipo_servicio || '') + ' ' + (l.unidad || '')) ? 'transporte' : /obra civil/i.test(l.tipo_servicio || '') ? 'obras_civiles' : 'servicios_mineria');
+const UCOL = {maquinaria: '#0b5cad', transporte: '#7b1fa2', maestranza: '#c25e00', obras_civiles: '#00796b', servicios_mineria: '#2e7d32'};
+const respCel = l => { const u = unegLic(l), c = UCOL[u] || '#555'; return `<td style="border-left:4px solid ${c}"><b style="color:${c};white-space:nowrap">${esc(l.responsable || respDe(u))}</b><div class="small muted">${esc(unegTxt(u))}</div></td>`; };
 const unegTxt = k => (UNEG.find(u => u[0] === k) || [0, k || '—'])[1], respDe = k => (UNEG.find(u => u[0] === k) || [0, 0, ''])[2];
 const regLic = l => l.tipo_registro || (l.origen === 'excel' ? 'licitacion' : 'cotizacion');
 function hitosLic(l) {   // hitos con fecha de un proceso
@@ -2520,7 +2523,7 @@ function alertaLic(l, hoy) {   // nivel: r = urgente/vencido · a = poco plazo �
   return {nivel: d <= 2 ? 'r' : d <= 5 ? 'a' : 'v', txt: `${h.t}: ${d === 0 ? 'HOY' : d === 1 ? 'mañana' : 'en ' + d + ' días'} (${fd(h.f)})${h.exc ? ' · excluyente' : ''}`};
 }
 const chipAl = a => a && a.txt ? `<span class="chip" style="background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', p: '#eceff1'}[a.nivel] || '#f2f4f7'};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', p: '#455a64'}[a.nivel] || '#556'}">${esc(a.txt)}</span>` : '';
-const LCOL = {en_estudio: '#6b7a90', en_aprobacion: '#9a5b00', enviada: '#1f6fc5', en_pausa: '#7a8fb0', adjudicada: '#1e8e3e', no_adjudicada: '#b3261e', desistida: '#8a8a8a', descartada: '#8a8a8a'};
+const LCOL = {no_presentada: '#8a8a8a', en_estudio: '#6b7a90', en_aprobacion: '#9a5b00', enviada: '#1e8e3e', en_pausa: '#7a8fb0', adjudicada: '#1e8e3e', no_adjudicada: '#b3261e', desistida: '#8a8a8a', descartada: '#8a8a8a'};
 const estLic = e => `<span class="chip" style="background:${LCOL[e] || '#888'}1f;color:${LCOL[e] || '#555'};border:1px solid ${LCOL[e] || '#888'}55">${LEST[e] || e}</span>`;
 const mesDe = d => d ? String(d).slice(0, 7) : '';
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -2601,6 +2604,19 @@ function vGestion() {
     <label class="row small" style="margin:0;gap:4px">Registro <select id="gRg" style="width:auto"><option value="">Todo</option>${REGS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
     <label class="row small" style="margin:0;gap:4px">Tipo <select id="gTi" style="width:auto"><option value="">Todo</option>${LINEAS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
   </div></div>
+  ${(() => { const A = L.map(l => ({l, a: alertaLic(l, hoy)})).filter(x => ['r', 'a'].includes(x.a.nivel) || (x.a.nivel === 'v' && hitosLic(x.l).some(h => !h.ok && days(hoy, h.f) <= 10)));
+    const pau = L.filter(l => l.estado === 'en_pausa').length;
+    if (!A.length && !pau) return '';
+    A.sort((x, y) => ({r: 0, a: 1, v: 2}[x.a.nivel] - {r: 0, a: 1, v: 2}[y.a.nivel]));
+    return `<div class="card"><h3 style="margin:0 0 6px">🔔 Plazos de licitaciones</h3><div class="small muted" style="margin-bottom:6px">Procesos en estudio o en aprobación con hitos vencidos o próximos (reunión, visita, preguntas, entrega de oferta). Rojo: vencido o ≤ 2 días · Ámbar: ≤ 5 días.${pau ? ` ${pau} en pausa (ver filtro "En pausa").` : ''}</div>
+      ${A.length ? `<div class="tw"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Responsable</th><th>Alerta</th></tr></thead><tbody>${A.map(({l, a}) => `<tr data-alic="${l.id}" style="cursor:pointer"><td>${esc(l.mandante || '')}</td><td>${esc((l.proyecto || '').slice(0, 70))}</td>${respCel(l)}<td>${chipAl(a)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`; })()}
+  <div class="card">
+    <div class="row" style="gap:6px;margin-bottom:8px">${[['abiertas', 'Abiertas'], ['enviada', 'Enviadas'], ['en_pausa', 'En pausa'], ['adjudicada', 'Adjudicadas'], ['no_adjudicada', 'No adjudicadas'], ['desistida', 'Desistidas'], ['no_presentada', 'No presentadas'], ['todas', 'Todas']].map(([k, t]) => `<button class="sm ${GF.est === k ? 'pri' : ''}" data-gest="${k}">${t} (${cnt(k)})</button>`).join('')}<span class="sp"></span><input id="gQ" placeholder="Buscar mandante, servicio, código…" value="${esc(GF.q)}" style="max-width:240px"></div>
+    <div class="tw" style="max-height:68vh;overflow:auto"><table class="lic-tb"><thead><tr><th style="width:12%">Mandante</th><th style="width:24%">Servicio / proyecto</th><th style="width:14%">Responsable</th><th style="width:11%">Estado</th><th style="width:17%">Próximo hito</th><th style="width:11%">Fechas</th><th class="n" style="width:11%">Monto</th></tr></thead><tbody>
+    ${lista.map(l => `<tr data-lic="${l.id}" style="cursor:pointer"><td style="max-width:140px">${esc(l.mandante || '')}${l.codigo ? `<div class="small muted">N° ${esc(l.codigo)}</div>` : ''}</td><td style="min-width:180px;max-width:280px" title="${esc(l.proyecto || '')}">${esc((l.proyecto || '').slice(0, 55))}${(l.proyecto || '').length > 55 ? '…' : ''}${regLic(l) !== 'licitacion' ? ` <span class="chip">${esc((REGS.find(r => r[0] === regLic(l)) || [0, ''])[1])}</span>` : ''}</td>${respCel(l)}<td>${estLic(l.estado)}</td><td class="small">${chipAl(alertaLic(l, hoy)) || '<span class="muted">—</span>'}</td><td class="small" style="white-space:nowrap">${l.fecha_envio ? 'Envío ' + fd(l.fecha_envio) : l.fecha_oferta_nueva || l.fecha_limite_oferta ? 'Oferta ' + fd(l.fecha_oferta_nueva || l.fecha_limite_oferta) : '—'}${l.fecha_adjudicacion ? '<br>Adj. ' + fd(l.fecha_adjudicacion) : ''}</td><td class="n" style="white-space:nowrap">${l.estado === 'adjudicada' ? `<b>${clp(montoAdj(l))}</b><div class="small muted">adjudicado</div>` : +l.monto_oferta ? `${clp(l.monto_oferta)}<div class="small muted">oferta</div>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Sin procesos con este filtro.</td></tr>'}
+    </tbody></table></div>
+    <div class="small muted" style="margin-top:6px">Las cotizaciones de la app se registran aquí solas al marcarlas Enviada, Adjudicada o Perdida. Las licitaciones se agregan con "＋ Nueva". El mes de venta es el de la <b>fecha de adjudicación</b>. Esta información (sin costos) la ve don Nelson en su panel.</div>
+  <details class="card" id="gResD" ${GF.resOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:600">📈 Resumen comercial (vendido, ofertas enviadas, tasa de adjudicación, mes a mes) <span class="small muted" style="font-weight:400">— pinche para ver u ocultar</span></summary>
   ${(() => {   // resumen por línea de negocio (siempre todas las líneas, con los demás filtros)
     const G0 = GF.tipo; GF.tipo = ''; const L0 = filtroLic(D.licitaciones); GF.tipo = G0;
     let PR = null; try { PR = proyeccion(mesSig()); } catch (e) {}
@@ -2622,20 +2638,10 @@ function vGestion() {
   </div>
   ${serie.length ? `<div class="card"><h3 style="margin:0 0 8px">Mes a mes: ofertas enviadas vs adjudicado</h3><div class="gbars">${serie.map(s => `<div class="gb"><div class="gbb"><div style="height:${Math.round(Math.sqrt(s.env / mx) * 100)}%;background:#9cc3ea" title="Enviado ${clp(s.env)}"></div><div style="height:${Math.round(Math.sqrt(s.adj / mx) * 100)}%;background:#1e8e3e" title="Adjudicado ${clp(s.adj)}"></div></div><div class="small">${MESES[+s.m.slice(5) - 1].slice(0, 3)}</div><div class="small" style="font-size:10.5px;color:#1e8e3e">${s.adj ? mm2(s.adj) : ''}</div><div class="small muted" style="font-size:10px">${s.env ? 'env. ' + mm2(s.env) : ''}</div></div>`).join('')}</div>
     <div class="small muted"><span style="display:inline-block;width:10px;height:10px;background:#9cc3ea"></span> Ofertas enviadas &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#1e8e3e"></span> Adjudicado (con prórrogas)</div></div>` : ''}
-  ${(() => { const A = L.map(l => ({l, a: alertaLic(l, hoy)})).filter(x => ['r', 'a'].includes(x.a.nivel) || (x.a.nivel === 'v' && hitosLic(x.l).some(h => !h.ok && days(hoy, h.f) <= 10)));
-    const pau = L.filter(l => l.estado === 'en_pausa').length;
-    if (!A.length && !pau) return '';
-    A.sort((x, y) => ({r: 0, a: 1, v: 2}[x.a.nivel] - {r: 0, a: 1, v: 2}[y.a.nivel]));
-    return `<div class="card"><h3 style="margin:0 0 6px">🔔 Plazos de licitaciones</h3><div class="small muted" style="margin-bottom:6px">Procesos en estudio o en aprobación con hitos vencidos o próximos (reunión, visita, preguntas, entrega de oferta). Rojo: vencido o ≤ 2 días · Ámbar: ≤ 5 días.${pau ? ` ${pau} en pausa (ver filtro "En pausa").` : ''}</div>
-      ${A.length ? `<div class="tw"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Unidad · responsable</th><th>Alerta</th></tr></thead><tbody>${A.map(({l, a}) => `<tr data-alic="${l.id}" style="cursor:pointer"><td>${esc(l.mandante || '')}</td><td>${esc((l.proyecto || '').slice(0, 70))}</td><td class="small">${esc(unegTxt(unegLic(l)))}<br>${esc(l.responsable || respDe(unegLic(l)))}</td><td>${chipAl(a)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`; })()}
-  <div class="card">
-    <div class="row" style="gap:6px;margin-bottom:8px">${[['abiertas', 'Abiertas'], ['enviada', 'Enviadas'], ['en_pausa', 'En pausa'], ['adjudicada', 'Adjudicadas'], ['no_adjudicada', 'No adjudicadas'], ['desistida', 'Desistidas'], ['no_presentada', 'No presentadas'], ['todas', 'Todas']].map(([k, t]) => `<button class="sm ${GF.est === k ? 'pri' : ''}" data-gest="${k}">${t} (${cnt(k)})</button>`).join('')}<span class="sp"></span><input id="gQ" placeholder="Buscar mandante, servicio, código…" value="${esc(GF.q)}" style="max-width:240px"></div>
-    <div class="tw"><table><thead><tr><th>Código</th><th>Mandante</th><th>Servicio / proyecto</th><th>Unidad · responsable</th><th>Estado</th><th>Próximo hito</th><th>Envío</th><th>Adjudicación</th><th class="n">Oferta</th><th class="n">Adjudicado</th></tr></thead><tbody>
-    ${lista.map(l => `<tr data-lic="${l.id}" style="cursor:pointer"><td>${esc(l.codigo || '—')}</td><td>${esc(l.mandante || '')}</td><td>${esc((l.proyecto || '').slice(0, 70))}${l.es_arriendo ? ' <span class="chip">arriendo</span>' : ''}${regLic(l) !== 'licitacion' ? ` <span class="chip">${esc((REGS.find(r => r[0] === regLic(l)) || [0, ''])[1])}</span>` : ''}</td><td class="small">${esc(unegTxt(unegLic(l)))}<br><span class="muted">${esc(l.responsable || respDe(unegLic(l)))}</span></td><td>${estLic(l.estado)}</td><td class="small">${chipAl(alertaLic(l, hoy))}</td><td>${fd(l.fecha_envio)}</td><td>${fd(l.fecha_adjudicacion)}</td><td class="n">${+l.monto_oferta ? clp(l.monto_oferta) : '—'}</td><td class="n">${l.estado === 'adjudicada' ? clp(montoAdj(l)) : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Sin procesos con este filtro.</td></tr>'}
-    </tbody></table></div>
-    <div class="small muted" style="margin-top:6px">Las cotizaciones de la app se registran aquí solas al marcarlas Enviada, Adjudicada o Perdida. Las licitaciones se agregan con "＋ Nueva". El mes de venta es el de la <b>fecha de adjudicación</b>. Esta información (sin costos) la ve don Nelson en su panel.</div>
+  </details>
   </div>`;
   $('gPer').value = GF.per; $('gUn').value = GF.un; $('gTi').value = GF.tipo;
+  if ($('gResD')) $('gResD').ontoggle = () => { GF.resOpen = $('gResD').open; };
   $('gPer').onchange = () => { GF.per = $('gPer').value; vGestion(); }; $('gUn').onchange = () => { GF.un = $('gUn').value; vGestion(); };
   $('gTi').onchange = () => { GF.tipo = $('gTi').value; vGestion(); };
   document.querySelectorAll('[data-glin]').forEach(tr => tr.onclick = () => { GF.tipo = GF.tipo === tr.dataset.glin ? '' : tr.dataset.glin; vGestion(); });
