@@ -30,6 +30,13 @@
   .gbars{display:flex;gap:10px;align-items:flex-end;height:170px;padding:4px 2px 0}.gb{flex:1;text-align:center;min-width:40px;font-size:12px}.gbb{height:130px;display:flex;gap:3px;align-items:flex-end;justify-content:center}.gbb div{width:42%;border-radius:4px 4px 0 0;min-height:1px}
   .gsel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}.gtab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--navy)}.gtab:hover{background:#eaf3fc}
   .gsel select{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit}
+  [hidden]{display:none !important}
+  .kpi.main .rs-sub{color:rgba(255,255,255,.85)}.kpi.main .rs-sub b{color:#fff}.rs-logo{height:28px;max-width:110px;object-fit:contain;display:block;margin-bottom:2px}
+  .sectit{font-size:15px;color:var(--navy);margin:22px 0 10px;padding-bottom:4px;border-bottom:2px solid var(--line)}
+  .rs-k{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rs-k .kpi{cursor:pointer}.rs-k .kpi .val{font-size:24px}.rs-sub{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:4px}
+  .rs-tb td,.rs-tb th{white-space:nowrap}.rs-tb td.w{white-space:normal;min-width:180px}.rs-tb tr.rw{cursor:pointer}.rs-tb tr.rw:hover td{background:#f4f8fd}.rs-tb tfoot td{font-weight:700;background:#eef3f9}
+  .disp{font-size:12px}.disp.ok{color:#2e7d32}.disp.pr{color:#b26a00}
+  @media(max-width:760px){.rs-k{grid-template-columns:1fr}}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;border-top:4px solid var(--blue)}
   .kpi.main{border-top-color:var(--navy);background:linear-gradient(135deg,#12345e,#1d5aa0);color:#fff}
@@ -173,11 +180,14 @@
     La próxima vez que abra la página, verá los últimos datos cargados en este equipo.</p>
   </div>
   <div id="dash" hidden>
-    <section class="kpis" id="kpis"></section>
-    <section id="gestion" hidden></section>
+    <section id="resumen" hidden></section>
     <section id="ubic" hidden></section>
+    <section id="gestion" hidden></section>
+    <div id="segFin">
+    <h2 class="sectit" id="finTit" hidden>Seguimiento de EDP, HES y facturas</h2>
+    <section class="kpis" id="kpis"></section>
     <div class="hint noprint">Pinche cualquier indicador, barra, gráfico o fila para ver su detalle. Pinche un <b>monto</b> para marcarlo y sumarlo en la calculadora (con Shift + clic se marca restando).</div>
-    <div class="grid3">
+    <div class="grid3" id="oldCharts">
       <div class="card"><h2>Ventas por equipo y servicio</h2><div class="cap">Total vendido: enviado en EDP y por enviar ($ neto)</div><div id="chVentas"></div>
         <div class="legend"><span><i style="background:var(--navy)"></i>Enviado en EDP</span><span><i style="background:var(--sky)"></i>Por enviar en EDP</span></div></div>
       <div class="card"><h2>Arriendo vs. servicios</h2><div class="cap">Participación en el total vendido</div><div id="chMix"></div></div>
@@ -195,6 +205,7 @@
       </div>
       <div class="tblwrap"><table id="tEdp"></table></div></div>
     <div class="card"><h2>Cartera comercial</h2><div class="cap">Cotizaciones en espera de adjudicación (desde la hoja Cartera Comercial)</div><div class="tblwrap"><table id="tCart"></table></div></div>
+    </div>
     <div class="foot" id="foot"></div>
   </div>
 </main>
@@ -467,6 +478,9 @@ function render(state) {
     ['', 'Cartera en espera', clp(sum(espera, c => c.monto)), `${espera.length} cotización(es) por adjudicar`, 'cartera', sum(espera, c => c.monto)],
     [adjud.length ? 'ok' : '', 'Adjudicado por iniciar', clp(sum(adjud, c => c.monto)), `${adjud.length} cotización(es) adjudicada(s) aún sin arriendo / OC`, 'adjud', sum(adjud, c => c.monto)],
   ];
+  const nuevo = !!(LIVE && PERG);
+  if (nuevo) { const keep = ['Enviado en EDP', 'Por enviar en EDP', 'HES pendientes', 'Facturado por cobrar']; for (let i = k.length - 1; i >= 0; i--) if (!keep.includes(k[i][1])) k.splice(i, 1); }
+  $('finTit').hidden = !nuevo; $('oldCharts').hidden = nuevo; $('tVentas').closest('.card').hidden = nuevo; if ($('proy')) $('proy').dataset.off = nuevo ? '1' : '';
   $('kpis').innerHTML = k.map(([c, l, v, n, d, m]) => `<div class="kpi ${c}" data-d="${esc(d)}" tabindex="0" role="button"><div class="lab">${esc(l)}</div><div class="val">${esc(v)}</div><div class="note">${esc(n)}</div><div class="more">Ver detalle ›</div>${m !== undefined ? `<button type="button" class="kadd" data-k="kpi:${esc(l)}" data-l="${esc(l)}" data-v="${m}">＋ calculadora</button>` : ''}</div>`).join('');
 
   const vs = [...ventas].sort((a, b) => b.total - a.total);
@@ -680,12 +694,12 @@ async function authReq(body, grant) {
   const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {method: 'POST', headers: {apikey: SUPABASE_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(grant === 'password' ? 'Correo o contraseña incorrectos.' : 'Sesión expirada.');
-  return {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || body.email || ''};
+  return {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || body.email || '', meta: (j.user && j.user.user_metadata) || null};
 }
 async function ensureSession() {
   if (!SESSION || !SESSION.refresh_token) return false;
   if (Date.now() > (SESSION.expires_at || 0) - 60000) {
-    try { const email = SESSION.email; SESSION = await authReq({refresh_token: SESSION.refresh_token}, 'refresh_token'); SESSION.email = SESSION.email || email; saveSession(); }
+    try { const email = SESSION.email, meta = SESSION.meta; SESSION = await authReq({refresh_token: SESSION.refresh_token}, 'refresh_token'); SESSION.email = SESSION.email || email; SESSION.meta = SESSION.meta || meta; saveSession(); }
     catch (e) { SESSION = null; saveSession(); return false; }
   }
   return true;
@@ -698,6 +712,13 @@ async function api(path, opts = {}) {
   if (!r.ok) { let m = ''; try { m = JSON.parse(t).message; } catch (e) {} throw new Error(r.status === 403 ? 'Su usuario no tiene permiso para esta acción.' : (m || 'Error del servidor (' + r.status + ').')); }
   return t ? JSON.parse(t) : null;
 }
+const esGerencia = () => !!(SESSION && SESSION.meta && SESSION.meta.rol === 'gerencia');   // gerente general: solo la vista gerencial, sin el seguimiento de EDP, HES y facturas
+const aplicarVista = () => { const g = esGerencia() && LIVE && PERG; if ($('segFin')) $('segFin').hidden = !!g; };
+const perfilTxt = () => { if (!SESSION) return ''; const m = SESSION.meta || {}; return m.nombre ? m.nombre + (m.cargo ? ' · ' + m.cargo : '') : SESSION.email; };
+async function cargarPerfil() {   // nombre y cargo guardados en el usuario de Supabase (user_metadata)
+  try { if (!await ensureSession()) return; const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, {headers: {apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SESSION.access_token}});
+    if (!r.ok) return; const u = await r.json(); SESSION.meta = u.user_metadata || null; saveSession(); $('who').textContent = perfilTxt(); $('who').title = SESSION.email; aplicarVista(); } catch (e) {}
+}
 function showLogin(msg) {
   $('login').hidden = false; $('lErr').textContent = msg || ''; $('dash').hidden = true; $('empty').hidden = true;
   setTimeout(() => $('lEmail').focus(), 50);
@@ -707,7 +728,7 @@ function cloudError(err) {
   $('msg').innerHTML = `<div class="msg err">${esc((err && err.message) || err)}</div>`;
 }
 function setCloudUI() {
-  $('clear').hidden = true; $('logout').hidden = false; $('who').textContent = SESSION ? SESSION.email : '';
+  $('clear').hidden = true; $('logout').hidden = false; $('who').textContent = perfilTxt();
   $('upBtn').hidden = !ADMIN;
   $('emptyTxt').innerHTML = ADMIN ? 'Aún no hay datos publicados. Presione <b>Cargar Excel</b> para publicar la primera versión: todos los usuarios la verán.' : 'Aún no hay datos publicados. Consulte con el administrador.';
 }
@@ -727,6 +748,125 @@ async function loadHistory(selectId) {
   await loadSnapshot(h.value);
 }
 var LIVE = false;
+/* ============ Resumen gerencial nuevo: venta repartida por mes según el período de cada arriendo ============ */
+var PERG = null, RES_MES = null;
+const ymdU = d => d.toISOString().slice(0, 10), dU = x => new Date(x + 'T00:00:00Z');
+const addDU = (x, n) => { const d = dU(x); d.setUTCDate(d.getUTCDate() + n); return ymdU(d); };
+const diasU = (a, b) => Math.round((dU(b) - dU(a)) / 864e5) + 1;   // días inclusivos
+const hoyU = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const MESN = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const mesTxt = ym => MESN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4), mesCorto = ym => MESN[+ym.slice(5, 7) - 1].slice(0, 3) + ' ' + ym.slice(2, 4);
+const mesSum = (ym, k) => { const d = dU(ym + '-01'); d.setUTCMonth(d.getUTCMonth() + k); return ymdU(d).slice(0, 7); };
+const finMesU = ym => { const d = dU(ym + '-01'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return ymdU(d); };
+// Duración de un período sin fecha "hasta": por hora = horas / base mensual × 30 días; por día = días; por mes = meses × 30; global = hasta la fecha de término
+function tramosEquipo(x) {
+  const pers = (x.per || []).filter(p => +p.monto > 0), out = [];
+  pers.forEach((p, i) => {
+    const d1 = p.desde || (i === 0 ? x.ini : null); if (!d1) return;
+    let d2 = p.hasta, est = false;
+    if (!d2) {
+      const ult = i === pers.length - 1;
+      if (ult && x.modalidad === 'global' && x.fin && x.fin >= d1) d2 = x.fin;   // en arriendos por hora/día/mes el "vigente hasta" puede estar desactualizado: se usa la duración del período
+      else { const c = +p.cant || 0, dias = x.modalidad === 'hora' ? Math.round(c / (+x.base || 180) * 30) : x.modalidad === 'dia' ? Math.round(c) : x.modalidad === 'mes' ? Math.round(c * 30) : 30;
+        d2 = addDU(d1, Math.max(1, dias) - 1); est = true; }
+    }
+    if (d2 < d1) d2 = d1;
+    out.push({n: p.n, tipo: p.tipo, d1, d2, est, monto: +p.monto, cant: +p.cant || 0, tarifa: +p.tarifa || 0, oc: p.oc, conOc: p.estado === 'con_oc'});
+  });
+  if (!out.length && x.ini && x.tarifa) {   // sin períodos registrados: usa el arriendo
+    const d2 = x.fin && x.fin >= x.ini ? x.fin : addDU(x.ini, 29);
+    out.push({n: 1, tipo: 'inicial', d1: x.ini, d2, est: !x.fin, monto: x.modalidad === 'global' ? +x.tarifa : +x.tarifa * (+x.base || 1), cant: 0, tarifa: +x.tarifa, conOc: x.estado === 'con_oc'});
+  }
+  return out;
+}
+// Reparto por meses calendario: cada mes pesa (días cubiertos / días del mes). Un período de 3 meses completos queda dividido exactamente en 3.
+function pesosTramo(t) {
+  if (t._w) return t._w; const raw = {}; let m = t.d1.slice(0, 7), tot = 0;
+  for (let k = 0; k < 60 && m <= t.d2.slice(0, 7); k++) { const m1 = m + '-01', m2 = finMesU(m), a = t.d1 > m1 ? t.d1 : m1, b = t.d2 < m2 ? t.d2 : m2;
+    if (a <= b) { raw[m] = diasU(a, b) / diasU(m1, m2); tot += raw[m]; } m = mesSum(m, 1); }
+  Object.keys(raw).forEach(k => { raw[k] = tot ? raw[k] / tot : 0; }); t._w = raw; return raw;
+}
+function ventaMes(E, ym) {   // venta de un equipo en el mes: parte proporcional de cada período + movilización (mes de inicio) + desmovilización (al terminar)
+  let v = 0;
+  E.tr.forEach(t => { const w = pesosTramo(t); if (w[ym]) v += t.monto * w[ym]; });
+  if (E.x.mov && E.ini && E.ini.slice(0, 7) === ym) v += +E.x.mov;
+  if (E.x.desmov && E.x.estado === 'terminado' && E.x.fin && E.x.fin.slice(0, 7) === ym) v += +E.x.desmov;
+  return v;
+}
+function equiposRes() {
+  return (PERG || []).map(x => { const tr = tramosEquipo(x); const ini = tr.length ? tr[0].d1 : x.ini, fin = tr.length ? tr[tr.length - 1].d2 : x.fin;
+    const activo = ['palabra', 'con_oc'].includes(x.estado);
+    const total = tr.reduce((t, r) => t + r.monto, 0) + (+x.mov || 0) + (+x.desmov || 0);
+    return {x, tr, ini, fin, activo, total, serv: !!x.serv, nom: x.pat || String(x.eq).split(' ')[0], estFin: tr.length ? tr[tr.length - 1].est : false};
+  }).filter(E => E.tr.length);
+}
+function renderResumen() {
+  const box = $('resumen'); if (!box) return;
+  if (!(LIVE && PERG)) { box.hidden = true; return; }
+  const EQ = equiposRes(), hoy = hoyU(), ymHoy = hoy.slice(0, 7), ym = RES_MES || ymHoy, ymSig = mesSum(ym, 1), anio = ym.slice(0, 4);
+  const meses = new Set(); EQ.forEach(E => { let m = E.ini.slice(0, 7); const f = E.fin.slice(0, 7); for (let k = 0; k < 60 && m <= f; k++) { meses.add(m); m = mesSum(m, 1); } });
+  [ymHoy, mesSum(ymHoy, 1), mesSum(ymHoy, 2)].forEach(m => meses.add(m));
+  const opts = [...meses].sort().reverse().map(m => `<option value="${m}" ${m === ym ? 'selected' : ''}>${mesTxt(m)}${m === ymHoy ? ' (este mes)' : ''}</option>`).join('');
+  const S = (arr, f) => arr.reduce((t, E) => t + f(E), 0);
+  const acum = E => { let v = 0; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) v += ventaMes(E, m); return v; };
+  const maq = EQ.filter(E => !E.serv), srv = EQ.filter(E => E.serv);
+  const vm = arr => S(arr, E => ventaMes(E, ym)), va = arr => S(arr, acum), vs = arr => S(arr, E => ventaMes(E, ymSig));
+  const fin = ym < ymHoy ? 'cerrado' : ym === ymHoy ? 'en curso' : 'proyectado';
+  const kcard = (cls, lab, v, a, p, key) => `<div class="kpi ${cls}" data-rs="${key}" tabindex="0" role="button"><div class="lab">${lab} · ${esc(mesTxt(ym))}</div><div class="val">${clp(v)}</div>
+    <div class="rs-sub"><span>Acumulado ${anio}: <b>${clp(a)}</b></span><span>${esc(mesTxt(ymSig))}: <b>${clp(p)}</b></span></div><div class="more">Ver detalle ›</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="kadd" data-k="rsk:${key}:m:${ym}" data-l="${lab} · ${esc(mesTxt(ym))}" data-v="${Math.round(v)}">＋ mes</button><button type="button" class="kadd" data-k="rsk:${key}:a:${ym}" data-l="${lab} · acumulado ${anio}" data-v="${Math.round(a)}">＋ acumulado</button><button type="button" class="kadd" data-k="rsk:${key}:s:${ymSig}" data-l="${lab} · ${esc(mesTxt(ymSig))}" data-v="${Math.round(p)}">＋ ${esc(mesCorto(ymSig))}</button></div></div>`;
+  // fila por equipo
+  const actual = E => E.tr.find(t => t.d1 <= hoy && hoy <= t.d2) || E.tr.filter(t => t.d1 > hoy)[0] || E.tr[E.tr.length - 1];
+  const disp = E => { if (!E.activo) return `<span class="disp ok">Disponible${E.x.estado === 'terminado' && E.fin ? ' (terminó ' + mqF(E.fin) + ')' : ''}</span>`;
+    const d = addDU(E.fin, 1); if (E.serv) return `<span class="disp ${E.estFin ? 'pr' : ''}">En curso, termina el ${mqF(E.fin)}${E.estFin ? ' (estimado)' : ''}</span>`;
+    return `<span class="disp ${E.estFin ? 'pr' : ''}">En ${esc(E.x.mand || 'faena')} hasta ${mqF(E.fin)}${E.estFin ? ' (estimado)' : ''}<br>Disponible desde ${mqF(d)}, salvo prórroga</span>`; };
+  const logoDe = nom => { try { const it = (UBIC && UBIC.snap && UBIC.snap.items || []).find(i => i.mand === nom); return it && UBIC.logos ? UBIC.logos[it.mid] : null; } catch (e) { return null; } };
+  const lugar = E => { const lg = logoDe(E.x.mand); return (lg ? `<img class="rs-logo" src="${lg}" alt="">` : '') + esc(E.x.mand || '—') + (E.x.area ? '<div class="small muted">' + esc(E.x.area) + '</div>' : ''); };
+  const fila = E => { const t = actual(E), v1 = ventaMes(E, ym), v2 = ventaMes(E, ymSig);
+    return `<tr class="rw" data-rq="${esc(E.x.id)}"><td class="w"><b>${esc(E.nom)}</b><div class="small muted">${esc(E.x.eq)}</div></td><td class="w">${lugar(E)}</td>
+      <td>${t ? `N° ${t.n} ${t.tipo === 'inicial' ? 'inicial' : 'prórroga'}<div class="small muted">${mqF(t.d1)} al ${mqF(t.d2)}${t.est ? ' (est.)' : ''}</div>` : '—'}</td><td class="w">${disp(E)}</td>
+      ${AMT('rs:' + E.x.id + ':m', E.nom + ' · ' + mesTxt(ym), v1, true)}${AMT('rs:' + E.x.id + ':s', E.nom + ' · ' + mesTxt(ymSig), v2)}${AMT('rs:' + E.x.id + ':t', E.nom + ' · contrato', E.total)}</tr>`; };
+  const orden = arr => [...arr].sort((a, b) => (b.activo - a.activo) || (ventaMes(b, ym) - ventaMes(a, ym)) || (b.fin > a.fin ? 1 : -1));
+  const visibles = arr => orden(arr.filter(E => E.activo || ventaMes(E, ym) > 0 || ventaMes(E, ymSig) > 0));
+  const tabla = (tit, arr, key) => { const vis = visibles(arr); if (!vis.length) return '';
+    return `<h3 style="color:var(--navy);font-size:14px;margin:14px 0 6px">${tit}</h3><div class="tblwrap"><table class="rs-tb"><thead><tr><th>Equipo / servicio</th><th>Dónde está</th><th>Período vigente</th><th>Hasta cuándo</th><th class="n">Venta ${esc(mesCorto(ym))}</th><th class="n">Proyección ${esc(mesCorto(ymSig))}</th><th class="n">Total contrato</th></tr></thead>
+      <tbody>${vis.map(fila).join('')}</tbody><tfoot><tr><td colspan="4">Total ${key}</td>${AMT('rs:' + key + ':m', 'Total ' + key + ' · ' + mesTxt(ym), S(vis, E => ventaMes(E, ym)), true)}${AMT('rs:' + key + ':s', 'Total ' + key + ' · ' + mesTxt(ymSig), S(vis, E => ventaMes(E, ymSig)))}${AMT('rs:' + key + ':t', 'Total ' + key + ' · contratos', S(vis, E => E.total))}</tr></tfoot></table></div>`; };
+  box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
+      <div class="cap">Venta de cada arriendo repartida en los meses de su período (montos netos). Mes ${fin}. La desmovilización se cuenta al terminar el servicio.</div></div>
+      <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
+    <div class="rs-k" style="margin-top:10px">${kcard('main', 'Maquinaria', vm(maq), va(maq), vs(maq), 'maq')}${kcard('', 'Servicios', vm(srv), va(srv), vs(srv), 'srv')}${kcard('ok', 'Total general', vm(EQ), va(EQ), vs(EQ), 'tot')}</div>
+    ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
+    <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
+  box.hidden = false;
+  $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
+  box.querySelectorAll('[data-rs]').forEach(el => el.onclick = ev => { if (ev.target.closest('.kadd')) return; detalleRes(el.dataset.rs, ym, EQ); });
+  box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ym); });
+}
+function detalleRes(key, ym, EQ) {
+  const arr = EQ.filter(E => key === 'tot' || (key === 'srv') === E.serv).map(E => ({E, v: ventaMes(E, ym)})).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
+  $('mTitle').textContent = `${key === 'maq' ? 'Maquinaria' : key === 'srv' ? 'Servicios' : 'Total general'} · ${mesTxt(ym)}`;
+  $('mBody').innerHTML = `<div class="tblwrap"><table><thead><tr><th>Equipo / servicio</th><th>Cliente</th><th>Períodos en el mes</th><th class="n">Venta del mes</th></tr></thead><tbody>
+    ${arr.map(({E, v}) => { const m1 = ym + '-01', m2 = finMesU(ym), ts = E.tr.filter(t => t.d1 <= m2 && t.d2 >= m1);
+      return `<tr><td><b>${esc(E.nom)}</b><div class="small muted">${esc(E.x.eq)}</div></td><td>${esc(E.x.mand)}</td><td class="small">${ts.map(t => `N° ${t.n}: ${mqF(t.d1)} al ${mqF(t.d2)}`).join('<br>') || '—'}${E.x.mov && E.ini.slice(0, 7) === ym ? '<br>+ movilización' : ''}</td>${AMT('rsd:' + E.x.id + ym, E.nom + ' · ' + mesTxt(ym), v)}</tr>`; }).join('') || '<tr><td colspan="4">Sin ventas en el mes.</td></tr>'}
+    </tbody><tfoot><tr><td colspan="3"><b>Total</b></td>${AMT('rsd:tot' + key + ym, 'Total · ' + mesTxt(ym), arr.reduce((t, r) => t + r.v, 0), true)}</tr></tfoot></table></div>`;
+  $('modal').hidden = false; try { markSel(); } catch (e) {}
+}
+function detalleEquipo(E, ym) {
+  if (!E) return;
+  let ms = [], m = E.ini.slice(0, 7); const f = (E.fin > hoyU() ? E.fin : hoyU()).slice(0, 7); for (let k = 0; k < 36 && m <= f; k++) { ms.push(m); m = mesSum(m, 1); }
+  ms = ms.filter(mm => ventaMes(E, mm) > 0 || mm === ym);
+  $('mTitle').textContent = `${E.nom} · ${E.x.mand}`;
+  $('mBody').innerHTML = `<p class="cap" style="margin-top:0">${esc(E.x.eq)}${E.x.area ? ' · ' + esc(E.x.area) : ''} · ${E.activo ? 'en arriendo hasta ' + mqF(E.fin) + (E.estFin ? ' (estimado)' : '') : 'servicio terminado'}</p>
+    <h3 style="font-size:13px;margin:8px 0 4px;color:var(--navy)">Períodos</h3><div class="tblwrap"><table><thead><tr><th>Período</th><th>Fechas</th><th class="n">Cantidad</th><th class="n">Tarifa</th><th class="n">Monto</th><th>OC</th></tr></thead><tbody>
+    ${E.tr.map(t => { const nm = Math.round(diasU(t.d1, t.d2) / 30); return `<tr><td>N° ${t.n} · ${t.tipo === 'inicial' ? 'Inicial' : 'Prórroga'}${nm >= 2 ? `<div class="small muted">${nm} meses · ≈ ${clp(t.monto / nm)} por mes</div>` : ''}</td><td>${mqF(t.d1)} al ${mqF(t.d2)}${t.est ? ' (est.)' : ''}</td><td class="n">${t.cant ? t.cant.toLocaleString('es-CL') : '—'}</td><td class="n">${t.tarifa ? clp(t.tarifa) : '—'}</td>${AMT('rse:' + E.x.id + t.n, E.nom + ' · período ' + t.n, t.monto)}<td>${t.conOc ? esc(t.oc || 'Con OC') : 'Sin OC'}</td></tr>`; }).join('')}
+    ${E.x.mov ? `<tr><td colspan="4">Movilización (mes de inicio)</td>${AMT('rse:' + E.x.id + 'mv', E.nom + ' · movilización', +E.x.mov)}<td></td></tr>` : ''}
+    ${E.x.desmov ? `<tr><td colspan="4">Desmovilización (cobro final, al terminar)</td>${AMT('rse:' + E.x.id + 'dm', E.nom + ' · desmovilización', +E.x.desmov)}<td></td></tr>` : ''}
+    </tbody></table></div>
+    <h3 style="font-size:13px;margin:12px 0 4px;color:var(--navy)">Venta mes a mes</h3><div class="tblwrap"><table><thead><tr>${ms.map(mm => `<th class="n">${esc(mesCorto(mm))}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody><tr>
+    ${ms.map(mm => AMT('rsm:' + E.x.id + mm, E.nom + ' · ' + mesTxt(mm), ventaMes(E, mm), mm === ym)).join('')}${AMT('rsm:' + E.x.id + 'T', E.nom + ' · total', ms.reduce((t, mm) => t + ventaMes(E, mm), 0), true)}</tr></tbody></table></div>
+    <p class="small muted">La desmovilización se cuenta en el mes en que termina el servicio; mientras siga en arriendo queda como cobro final.</p>`;
+  $('modal').hidden = false; try { markSel(); } catch (e) {}
+}
 let GEST = null, GPER = 'mes', GSETS = {}, GLIN = '';
 const G_LIN = [['maquinaria', '🚜 Arriendo de maquinaria'], ['servicio', '🔧 Servicios (cotizaciones rápidas)'], ['licitacion', '📋 Licitaciones']], gLin = l => l.linea || (l.arr ? 'maquinaria' : 'licitacion');
 function gTablaDet(rows, key) {
@@ -893,6 +1033,7 @@ function mapaAnimar(root) {   // las máquinas parten en el inicio y avanzan has
 document.head.insertAdjacentHTML('beforeend', `<style>${MQ_CSS}</style>`);
 let UBIC = null;
 function renderProy() {
+  if (LIVE && PERG) { const bx = $('proy'); if (bx) bx.hidden = true; return; }   // reemplazada por la proyección por máquina del resumen
   let box = $('proy'); if (!box) { $('ubic').insertAdjacentHTML('beforebegin', '<section id="proy" hidden></section>'); box = $('proy'); }
   const P = UBIC && UBIC.snap && UBIC.snap.proy; if (!P) { box.hidden = true; return; }
   const mn = new Date(P.mes + '-15T12:00:00').toLocaleDateString('es-CL', {month: 'long', year: 'numeric'}), T = P.tot;
@@ -919,12 +1060,15 @@ async function loadLive() {
     if (!data || !data.edp) return false;
     data.edp.forEach((e, i) => { e.i = i; });
     LIVE = true;
+    try { PERG = await api('rpc/periodos_gerencial', {method: 'POST', body: '{}'}); if (!Array.isArray(PERG) || (PERG[0] && !('modalidad' in PERG[0]))) PERG = null; } catch (e) { if (e.message === 'SESSION') throw e; PERG = null; }
     $('upBtn').hidden = true; $('hist').hidden = true;
     if ($('goApp')) $('goApp').hidden = !ADMIN;
     render({file: 'datos en vivo de la app de gestión', loaded: nowTxt(new Date()), data});
+    try { renderResumen(); } catch (e) { console.error(e); }
+    aplicarVista();
     renderGestion();
     try { UBIC = await api('rpc/ubicacion_maquinaria', {method: 'POST', body: '{}'}); } catch (e) { if (e.message === 'SESSION') throw e; UBIC = null; }
-    renderUbic(); try { renderGestion(); } catch (e) {}
+    renderUbic(); try { renderGestion(); } catch (e) {} try { renderResumen(); } catch (e) {}
     if ($('msg').textContent === 'Cargando datos…') $('msg').innerHTML = '';
     return true;
   } catch (e) {
@@ -937,7 +1081,7 @@ async function startCloud() {
   $('login').hidden = true; $('msg').innerHTML = '<div class="msg info">Cargando datos…</div>';
   try {
     try { ADMIN = !!(await api('rpc/es_admin', {method: 'POST', body: '{}'})); } catch (e) { if (e.message === 'SESSION') throw e; ADMIN = false; }
-    setCloudUI();
+    setCloudUI(); cargarPerfil();
     if (await loadLive()) return;   // datos en vivo desde la app de gestión
     await loadHistory();
     if ($('msg').textContent === 'Cargando datos…') $('msg').innerHTML = '';
