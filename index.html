@@ -922,7 +922,8 @@ function renderGestion() {
     ${serie.length ? `<h3 style="margin:6px 0">Mes a mes: ofertas enviadas vs adjudicado</h3><div class="gbars">${serie.map(x => `<div class="gb" data-d="gmes:${x.m}" style="cursor:pointer" title="Ver ${gMesTxt(x.m)}"><div class="gbb"><div style="height:${Math.round(Math.sqrt(x.env / mx) * 100)}%;background:#9cc3ea" title="Enviado ${clp(x.env)}"></div><div style="height:${Math.round(Math.sqrt(x.adj / mx) * 100)}%;background:#1e8e3e" title="Adjudicado ${clp(x.adj)}"></div></div>${G_MES[+x.m.slice(5) - 1].slice(0, 3)}<div class="cap" style="font-size:10.5px;color:#1e8e3e">${x.adj ? mm(x.adj) : ''}</div><div class="cap" style="font-size:10px">${x.env ? 'env. ' + mm(x.env) : ''}</div></div>`).join('')}</div><div class="cap"><span style="display:inline-block;width:10px;height:10px;background:#9cc3ea"></span> Ofertas enviadas &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#1e8e3e"></span> Adjudicado (con prórrogas)</div>` : ''}
     <h3 style="margin:14px 0 6px">Adjudicadas · ${esc(perTxt)}</h3>${tabla(adj)}
     <h3 style="margin:14px 0 6px">Ofertas en espera de adjudicación</h3>${tabla(esp)}
-    ${pau.length ? `<h3 style="margin:14px 0 6px">Ofertas en pausa</h3><div class="cap" style="margin-bottom:6px">Enviadas, pero el mandante las dejó detenidas sin fecha de respuesta. No se suman en "En espera".</div>${tabla(pau)}` : ''}
+    ${pau.length ? `<details class="noprint" id="gPau" style="margin-top:14px" ${window.G_PAU_OPEN ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;color:var(--navy)">⏸ Ofertas en pausa (${pau.length}) · ${clp(sum(pau, l => +l.oferta))} <span class="small muted" style="font-weight:400">— pinche para ver u ocultar</span></summary>
+      <div class="cap" style="margin:6px 0">Enviadas, pero el mandante las dejó detenidas sin fecha de respuesta. No se suman en "En espera".</div>${tabla(pau)}</details>` : ''}
   </div>`;
   const prep = L.filter(l => ['en_estudio', 'en_aprobacion'].includes(l.est));
   GSETS = {adj: {t: `Vendido (adjudicado) · ${perTxt}`, s: 'Adjudicaciones del período, según la fecha de adjudicación', r: adj},
@@ -935,6 +936,7 @@ function renderGestion() {
     des: {t: 'Desistidas', s: 'Procesos en que Terracop no presentó oferta (todo el registro)', r: L.filter(l => l.est === 'desistida')},
     all: {t: 'Todas las licitaciones y ofertas', s: `${L.length} procesos del registro comercial, del más reciente al más antiguo`, r: L.slice()}};
   $('gPer').value = GPER; $('gPer').onchange = () => { GPER = $('gPer').value; renderGestion(); };
+  if ($('gPau')) $('gPau').ontoggle = () => { window.G_PAU_OPEN = $('gPau').open; };
   box.querySelectorAll('[data-glin]').forEach(tr => tr.onclick = e => { if (e.target.closest('td.n')) return; GLIN = GLIN === tr.dataset.glin ? '' : tr.dataset.glin; renderGestion(); });
 }
 /* ===== MAPA DE MAQUINARIA EN ARRIENDO (mismo bloque en app.html e index.html) ===== */
