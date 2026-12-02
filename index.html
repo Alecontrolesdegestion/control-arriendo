@@ -35,6 +35,8 @@
   .sectit{font-size:15px;color:var(--navy);margin:22px 0 10px;padding-bottom:4px;border-bottom:2px solid var(--line)}
   .rs-k{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rs-k .kpi{cursor:pointer}.rs-k .kpi .val{font-size:24px}.rs-sub{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:4px}
   .rs-tb td,.rs-tb th{white-space:nowrap}.rs-tb td.w{white-space:normal;min-width:180px}.rs-tb tr.rw{cursor:pointer}.rs-tb tr.rw:hover td{background:#f4f8fd}.rs-tb tfoot td{font-weight:700;background:#eef3f9}
+  .rs-sum{width:100%;max-width:880px}.rs-sum th{font-size:12px}.rs-sum td{font-size:15px;padding:9px 10px}.rs-sum td.n{font-size:17px}.rs-sum tbody tr.rw{cursor:pointer}.rs-sum tbody tr.rw:hover td{background:#f4f8fd}
+  .rs-sum tfoot td{font-weight:700;background:#e8f1e9;border-top:2px solid var(--navy);font-size:16px}.rs-sum tfoot td.n{font-size:19px;color:#1b5e20}.rs-sum tfoot tr{cursor:pointer}
   .disp{font-size:12px}.disp.ok{color:#2e7d32}.disp.pr{color:#b26a00}
   @media(max-width:760px){.rs-k{grid-template-columns:1fr}}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
@@ -803,10 +805,14 @@ function equiposRes() {
 function renderResumen() {
   const box = $('resumen'); if (!box) return;
   if (!(LIVE && PERG)) { box.hidden = true; return; }
-  const EQ = equiposRes(), hoy = hoyU(), ymHoy = hoy.slice(0, 7), ym = RES_MES || ymHoy, ymSig = mesSum(ym, 1), anio = ym.slice(0, 4);
+  const EQ = equiposRes(), hoy = hoyU(), ymHoy = hoy.slice(0, 7), modo = /^(ALL|Y\d{4})$/.test(RES_MES || '') ? RES_MES : null;
+  if (modo) return renderResumenTotal(EQ, modo, hoy);
+  const ym = RES_MES || ymHoy, ymSig = mesSum(ym, 1), anio = ym.slice(0, 4);
   const meses = new Set(); EQ.forEach(E => { let m = E.ini.slice(0, 7); const f = E.fin.slice(0, 7); for (let k = 0; k < 60 && m <= f; k++) { meses.add(m); m = mesSum(m, 1); } });
   [ymHoy, mesSum(ymHoy, 1), mesSum(ymHoy, 2)].forEach(m => meses.add(m));
-  const opts = [...meses].sort().reverse().map(m => `<option value="${m}" ${m === ym ? 'selected' : ''}>${mesTxt(m)}${m === ymHoy ? ' (este mes)' : ''}</option>`).join('');
+  const anios = [...new Set([...meses].map(m => m.slice(0, 4)))].sort().reverse();
+  const opts = `<option value="ALL" ${RES_MES === 'ALL' ? 'selected' : ''}>Todo (desde el inicio)</option>` + anios.map(y => `<option value="Y${y}" ${RES_MES === 'Y' + y ? 'selected' : ''}>Año ${y} completo</option>`).join('')
+    + '<option disabled>──────────</option>' + [...meses].sort().reverse().map(m => `<option value="${m}" ${m === ym && !/^(ALL|Y)/.test(RES_MES || '') ? 'selected' : ''}>${mesTxt(m)}${m === ymHoy ? ' (este mes)' : ''}</option>`).join('');
   const S = (arr, f) => arr.reduce((t, E) => t + f(E), 0);
   const acum = E => { let v = 0; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) v += ventaMes(E, m); return v; };
   const maq = EQ.filter(E => !E.serv), srv = EQ.filter(E => E.serv);
@@ -834,13 +840,46 @@ function renderResumen() {
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
       <div class="cap">Venta de cada arriendo repartida en los meses de su período (montos netos). Mes ${fin}. La desmovilización se cuenta al terminar el servicio.</div></div>
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
-    <div class="rs-k" style="margin-top:10px">${kcard('main', 'Maquinaria', vm(maq), va(maq), vs(maq), 'maq')}${kcard('', 'Servicios', vm(srv), va(srv), vs(srv), 'srv')}${kcard('ok', 'Total general', vm(EQ), va(EQ), vs(EQ), 'tot')}</div>
+    <div class="tblwrap" style="margin-top:10px"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
+      ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· ver detalle ›</span></td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
+      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
   box.hidden = false;
   $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
-  box.querySelectorAll('[data-rs]').forEach(el => el.onclick = ev => { if (ev.target.closest('.kadd')) return; detalleRes(el.dataset.rs, ym, EQ); });
+  box.querySelectorAll('[data-rs]').forEach(el => el.onclick = ev => { if (ev.target.closest('.kadd') || ev.target.closest('.amt')) return; detalleRes(el.dataset.rs, ym, EQ); });
   box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ym); });
+}
+function renderResumenTotal(EQ, modo, hoy) {   // total vendido: todo el historial o un año completo
+  const box = $('resumen'), ymHoy = hoy.slice(0, 7), anio = modo === 'ALL' ? null : modo.slice(1);
+  const mesesDe = E => { const r = []; let m = E.ini.slice(0, 7); const f = E.fin.slice(0, 7); for (let k = 0; k < 120 && m <= f; k++) { r.push(m); m = mesSum(m, 1); } return r; };
+  const ven = E => mesesDe(E).filter(m => !anio || m.slice(0, 4) === anio).reduce((t, m) => t + ventaMes(E, m), 0);
+  const aHoy = E => mesesDe(E).filter(m => (!anio || m.slice(0, 4) === anio) && m <= ymHoy).reduce((t, m) => t + ventaMes(E, m), 0);
+  const S = (arr, f) => arr.reduce((t, E) => t + f(E), 0), maq = EQ.filter(E => !E.serv), srv = EQ.filter(E => E.serv);
+  const tit = anio ? 'Año ' + anio + ' completo' : 'Todo (desde el inicio)';
+  const meses = new Set(); EQ.forEach(E => mesesDe(E).forEach(m => meses.add(m))); [ymHoy, mesSum(ymHoy, 1), mesSum(ymHoy, 2)].forEach(m => meses.add(m));
+  const anios = [...new Set([...meses].map(m => m.slice(0, 4)))].sort().reverse();
+  const opts = `<option value="ALL" ${modo === 'ALL' ? 'selected' : ''}>Todo (desde el inicio)</option>` + anios.map(y => `<option value="Y${y}" ${modo === 'Y' + y ? 'selected' : ''}>Año ${y} completo</option>`).join('')
+    + '<option disabled>──────────</option>' + [...meses].sort().reverse().map(m => `<option value="${m}">${mesTxt(m)}${m === ymHoy ? ' (este mes)' : ''}</option>`).join('');
+  const kcard = (cls, lab, arr, key) => { const v = S(arr, ven), h = S(arr, aHoy); return `<div class="kpi ${cls}"><div class="lab">${lab} · ${esc(tit)}</div><div class="val">${clp(v)}</div>
+    <div class="rs-sub"><span>Hasta ${esc(mesTxt(ymHoy))}: <b>${clp(h)}</b></span><span>Por devengar: <b>${clp(v - h)}</b></span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="kadd" data-k="rst:${key}:${modo}" data-l="${lab} · ${esc(tit)}" data-v="${Math.round(v)}">＋ total</button><button type="button" class="kadd" data-k="rsh:${key}:${modo}" data-l="${lab} · hasta ${esc(mesTxt(ymHoy))}" data-v="${Math.round(h)}">＋ hasta este mes</button></div></div>`; };
+  const fila = E => `<tr class="rw" data-rq="${esc(E.x.id)}"><td class="w"><b>${esc(E.nom)}</b><div class="small muted">${esc(E.x.eq)}</div></td><td class="w">${esc(E.x.mand || '—')}${E.x.area ? '<div class="small muted">' + esc(E.x.area) + '</div>' : ''}</td>
+    <td>${mqF(E.ini)} al ${mqF(E.fin)}${E.estFin ? ' (est.)' : ''}<div class="small muted">${E.tr.length} período(s) · ${E.activo ? 'en arriendo' : 'terminado'}</div></td>${AMT('rt:' + E.x.id + ':h', E.nom + ' · hasta ' + mesTxt(ymHoy), aHoy(E))}${AMT('rt:' + E.x.id + ':v', E.nom + ' · ' + tit, ven(E), true)}</tr>`;
+  const tabla = (t, arr, key) => { const vis = arr.filter(E => ven(E) > 0).sort((a, b) => ven(b) - ven(a)); if (!vis.length) return '';
+    return `<h3 style="color:var(--navy);font-size:14px;margin:14px 0 6px">${t}</h3><div class="tblwrap"><table class="rs-tb"><thead><tr><th>Equipo / servicio</th><th>Cliente</th><th>Servicio</th><th class="n">Hasta ${esc(mesCorto(ymHoy))}</th><th class="n">Total ${esc(tit.toLowerCase())}</th></tr></thead>
+      <tbody>${vis.map(fila).join('')}</tbody><tfoot><tr><td colspan="3">Total ${key}</td>${AMT('rt:' + key + ':h', 'Total ' + key + ' · hasta ' + mesTxt(ymHoy), S(vis, aHoy))}${AMT('rt:' + key + ':v', 'Total ' + key + ' · ' + tit, S(vis, ven), true)}</tr></tfoot></table></div>`; };
+  box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas · ${esc(tit)}</h2>
+      <div class="cap">Total de los arriendos y servicios${anio ? ' en ' + anio : ''} (montos netos). "Hasta este mes" = lo vendido hasta el mes en curso; "Por devengar" = lo que falta de los períodos contratados en los meses siguientes.</div></div>
+      <label class="noprint" style="font-size:13px">Ver: <select id="rsMes" style="width:auto">${opts}</select></label></div>
+    <div class="tblwrap" style="margin-top:10px"><table class="rs-sum"><thead><tr><th></th><th class="n">Total ${esc(tit.toLowerCase())}</th><th class="n">Hasta ${esc(mesTxt(ymHoy))}</th><th class="n">Por devengar</th></tr></thead><tbody>
+      ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr><td>${l}</td>${AMT('rst:' + k + modo, l.slice(3) + ' · ' + tit, S(arr, ven), true)}${AMT('rsh:' + k + modo, l.slice(3) + ' · hasta ' + mesTxt(ymHoy), S(arr, aHoy))}${AMT('rsp:' + k + modo, l.slice(3) + ' · por devengar', S(arr, ven) - S(arr, aHoy))}</tr>`).join('')}
+      </tbody><tfoot><tr><td>Total general</td>${AMT('rst:tot' + modo, 'Total · ' + tit, S(EQ, ven), true)}${AMT('rsh:tot' + modo, 'Total · hasta ' + mesTxt(ymHoy), S(EQ, aHoy), true)}${AMT('rsp:tot' + modo, 'Total · por devengar', S(EQ, ven) - S(EQ, aHoy), true)}</tr></tfoot></table></div>
+    ${tabla('🚜 Maquinaria', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
+    <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. La desmovilización de servicios aún en curso no se cuenta hasta que terminen.</div></div>`;
+  box.hidden = false;
+  $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
+  box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ymHoy); });
 }
 function detalleRes(key, ym, EQ) {
   const arr = EQ.filter(E => key === 'tot' || (key === 'srv') === E.serv).map(E => ({E, v: ventaMes(E, ym)})).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
