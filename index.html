@@ -28,15 +28,15 @@
   .empty h2{color:var(--navy);margin:0 0 8px}
   .drop.over{background:var(--pale)}
   .gbars{display:flex;gap:10px;align-items:flex-end;height:170px;padding:4px 2px 0}.gb{flex:1;text-align:center;min-width:40px;font-size:12px}.gbb{height:130px;display:flex;gap:3px;align-items:flex-end;justify-content:center}.gbb div{width:42%;border-radius:4px 4px 0 0;min-height:1px}
-  .gsel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}.gtab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--navy)}.gtab:hover{background:#eaf3fc}
+  .gsel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}.gtab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--navy)}.gtab:hover{background:#eaf3fc}.gtab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
   .gsel select{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit}
   [hidden]{display:none !important}
   .kpi.main .rs-sub{color:rgba(255,255,255,.85)}.kpi.main .rs-sub b{color:#fff}.rs-logo{height:28px;max-width:110px;object-fit:contain;display:block;margin-bottom:2px}
   .sectit{font-size:15px;color:var(--navy);margin:22px 0 10px;padding-bottom:4px;border-bottom:2px solid var(--line)}
   .rs-k{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rs-k .kpi{cursor:pointer}.rs-k .kpi .val{font-size:24px}.rs-sub{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:4px}
   .rs-tb td,.rs-tb th{white-space:nowrap}.rs-tb td.w{white-space:normal;min-width:180px}.rs-tb tr.rw{cursor:pointer}.rs-tb tr.rw:hover td{background:#f4f8fd}.rs-tb tfoot td{font-weight:700;background:#eef3f9}
-  .rs-sum{width:100%;max-width:880px}.rs-sum th{font-size:12px}.rs-sum td{font-size:15px;padding:9px 10px}.rs-sum td.n{font-size:17px}.rs-sum tbody tr.rw{cursor:pointer}.rs-sum tbody tr.rw:hover td{background:#f4f8fd}
-  .rs-sum tfoot td{font-weight:700;background:#e8f1e9;border-top:2px solid var(--navy);font-size:16px}.rs-sum tfoot td.n{font-size:19px;color:#1b5e20}.rs-sum tfoot tr{cursor:pointer}
+  .rs-sum{width:100%;max-width:720px}.rs-sum th{font-size:11.5px;padding:5px 8px}.rs-sum td{font-size:13px;padding:5px 8px}.rs-sum td.n{font-size:14px}.rs-sum tbody tr.rw{cursor:pointer}.rs-sum tbody tr.rw:hover td{background:#f4f8fd}
+  .rs-sum tfoot td{font-weight:700;background:#e8f1e9;border-top:2px solid var(--navy);font-size:13.5px}.rs-sum tfoot td.n{font-size:15px;color:#1b5e20}.rs-sum tfoot tr{cursor:pointer}
   .disp{font-size:12px}.disp.ok{color:#2e7d32}.disp.pr{color:#b26a00}
   @media(max-width:760px){.rs-k{grid-template-columns:1fr}}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
@@ -841,7 +841,7 @@ function renderResumen() {
       <div class="cap">Venta de cada arriendo repartida en los meses de su período (montos netos). Mes ${fin}. La desmovilización se cuenta al terminar el servicio.</div></div>
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
     <div class="tblwrap" style="margin-top:10px"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
-      ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· ver detalle ›</span></td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
+      ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
       </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
@@ -849,6 +849,11 @@ function renderResumen() {
   $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
   box.querySelectorAll('[data-rs]').forEach(el => el.onclick = ev => { if (ev.target.closest('.kadd') || ev.target.closest('.amt')) return; detalleRes(el.dataset.rs, ym, EQ); });
   box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ym); });
+}
+function notaMeses(arr, anio, ym) {   // de qué meses viene el acumulado (para no confundir cuando el mes va en $0)
+  const ms = []; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) { const v = arr.reduce((t, E) => t + ventaMes(E, m), 0); if (v > 0.5) ms.push(m); }
+  if (!ms.length) return ''; const vm = arr.reduce((t, E) => t + ventaMes(E, ym), 0);
+  return vm > 0.5 ? '' : `<div class="small muted">Sin venta este mes · lo acumulado es de ${ms.map(mesCorto).join(', ')}</div>`;
 }
 function renderResumenTotal(EQ, modo, hoy) {   // total vendido: todo el historial o un año completo
   const box = $('resumen'), ymHoy = hoy.slice(0, 7), anio = modo === 'ALL' ? null : modo.slice(1);
@@ -886,8 +891,14 @@ function detalleRes(key, ym, EQ) {
   $('mTitle').textContent = `${key === 'maq' ? 'Maquinaria' : key === 'srv' ? 'Servicios' : 'Total general'} · ${mesTxt(ym)}`;
   $('mBody').innerHTML = `<div class="tblwrap"><table><thead><tr><th>Equipo / servicio</th><th>Cliente</th><th>Períodos en el mes</th><th class="n">Venta del mes</th></tr></thead><tbody>
     ${arr.map(({E, v}) => { const m1 = ym + '-01', m2 = finMesU(ym), ts = E.tr.filter(t => t.d1 <= m2 && t.d2 >= m1);
-      return `<tr><td><b>${esc(E.nom)}</b><div class="small muted">${esc(E.x.eq)}</div></td><td>${esc(E.x.mand)}</td><td class="small">${ts.map(t => `N° ${t.n}: ${mqF(t.d1)} al ${mqF(t.d2)}`).join('<br>') || '—'}${E.x.mov && E.ini.slice(0, 7) === ym ? '<br>+ movilización' : ''}</td>${AMT('rsd:' + E.x.id + ym, E.nom + ' · ' + mesTxt(ym), v)}</tr>`; }).join('') || '<tr><td colspan="4">Sin ventas en el mes.</td></tr>'}
-    </tbody><tfoot><tr><td colspan="3"><b>Total</b></td>${AMT('rsd:tot' + key + ym, 'Total · ' + mesTxt(ym), arr.reduce((t, r) => t + r.v, 0), true)}</tr></tfoot></table></div>`;
+      return `<tr><td><b>${esc(E.nom)}</b><div class="small muted">${esc(E.x.eq)}</div></td><td>${esc(E.x.mand)}</td><td class="small">${ts.map(t => `N° ${t.n}: ${mqF(t.d1)} al ${mqF(t.d2)}`).join('<br>') || '—'}${E.x.mov && E.ini.slice(0, 7) === ym ? '<br>+ movilización' : ''}</td>${AMT('rsd:' + E.x.id + ym, E.nom + ' · ' + mesTxt(ym), v)}</tr>`; }).join('') || '<tr><td colspan="4">Sin ventas en ' + esc(mesTxt(ym)) + '. Abajo, de qué mes es lo acumulado.</td></tr>'}
+    </tbody><tfoot><tr><td colspan="3"><b>Total</b></td>${AMT('rsd:tot' + key + ym, 'Total · ' + mesTxt(ym), arr.reduce((t, r) => t + r.v, 0), true)}</tr></tfoot></table></div>
+    ${(() => { const anio = ym.slice(0, 4), ms = []; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) ms.push(m);
+      const base = EQ.filter(E => key === 'tot' || (key === 'srv') === E.serv), filas = base.map(E => ({E, vs: ms.map(m => ventaMes(E, m))})).filter(r => r.vs.some(v => v > 0.5));
+      const cols = ms.filter((m, i) => filas.some(r => r.vs[i] > 0.5)); if (!filas.length) return '';
+      return `<h3 style="font-size:13px;margin:14px 0 4px;color:var(--navy)">Acumulado ${anio}: de qué mes es cada venta</h3><div class="tblwrap"><table><thead><tr><th>Equipo / servicio</th>${cols.map(m => `<th class="n">${esc(mesCorto(m))}</th>`).join('')}<th class="n">Acumulado</th></tr></thead><tbody>
+        ${filas.map(r => `<tr><td><b>${esc(r.E.nom)}</b><div class="small muted">${esc(r.E.x.mand || '')}</div></td>${cols.map(m => { const v = r.vs[ms.indexOf(m)]; return v > 0.5 ? AMT('rsa:' + r.E.x.id + m, r.E.nom + ' · ' + mesTxt(m), v) : '<td class="n muted">—</td>'; }).join('')}${AMT('rsa:' + r.E.x.id + 'T', r.E.nom + ' · acumulado ' + anio, r.vs.reduce((t, v) => t + v, 0), true)}</tr>`).join('')}
+        </tbody></table></div>`; })()}`;
   $('modal').hidden = false; try { markSel(); } catch (e) {}
 }
 function detalleEquipo(E, ym) {
@@ -922,6 +933,71 @@ const G_MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 const gMes = d => d ? String(d).slice(0, 7) : '', gMesTxt = m => m ? `${G_MES[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : '';
 const gFd = d => d ? `${String(d).slice(8, 10)}-${String(d).slice(5, 7)}-${String(d).slice(0, 4)}` : '—';
 const G_EST = {en_estudio: 'En estudio', en_aprobacion: 'En aprobación', enviada: 'Oferta enviada', en_pausa: 'Enviada · en pausa', adjudicada: 'Adjudicada', no_adjudicada: 'No adjudicada', desistida: 'Desistida', descartada: 'Descartada'};
+/* ---- Procesos de licitación: hitos, alertas y oportunidades (solo lectura) ---- */
+const PUNEG = {maquinaria: 'Arriendo de maquinaria', transporte: 'Transporte', maestranza: 'Maestranza', obras_civiles: 'Obras civiles / proyectos', servicios_mineria: 'Servicios a la minería'};
+const PRESP = {maquinaria: 'Alejandro Osorio', transporte: 'Cristián Olivares', maestranza: 'Marco García', obras_civiles: 'Mauricio Guaita', servicios_mineria: 'Mauricio Guaita'};
+let GUN = '';
+const pDias = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
+const pF = d => d ? String(d).slice(8, 10) + '-' + String(d).slice(5, 7) + '-' + String(d).slice(0, 4) : '';
+function pHitos(l) {
+  const H = [], add = (k, t, f, ok, exc) => { if (f) H.push({k, t, f: String(f).slice(0, 10), ok: !!ok, exc: !!exc}); };
+  add('reu', 'Reunión telemática', l.fReu, l.reuOk, l.reuExc); add('vis', 'Visita a terreno', l.fVis, l.visOk, l.visExc);
+  add('pre', 'Ronda de preguntas', l.fPre, l.preOk); add('res', 'Respuestas del mandante', l.fResp, l.respOk);
+  add('ofe', 'Entrega de oferta' + (l.fNueva ? ' (nueva fecha)' : ''), l.fNueva || l.fLim, !!l.fEnv || ['enviada', 'en_pausa', 'adjudicada', 'no_adjudicada'].includes(l.est));
+  return H;
+}
+function pAlerta(l, hoy) {
+  if (l.est === 'en_pausa') return {n: 'p', t: '⏸ En pausa' + (l.fPausa ? ` desde ${pF(l.fPausa)} · ${pDias(String(l.fPausa).slice(0, 10), hoy)} días de desfase` : '')};
+  if (!['en_estudio', 'en_aprobacion'].includes(l.est)) return {n: '', t: ''};
+  const H = pHitos(l).filter(h => !h.ok).sort((a, b) => a.f.localeCompare(b.f)); if (!H.length) return {n: '', t: 'Sin hitos con fecha'};
+  const v = H.find(h => h.f < hoy && h.k !== 'res'); if (v) return {n: 'r', t: `⚠ ${v.t} vencida (${pF(v.f)})${v.exc ? ' · EXCLUYENTE' : ''}`};
+  const h = H.find(x => x.f >= hoy) || H[0], d = pDias(hoy, h.f); if (h.f < hoy) return {n: 'a', t: `${h.t} pendiente desde ${pF(h.f)}`};
+  return {n: d <= 2 ? 'r' : d <= 5 ? 'a' : 'v', t: `${h.t}: ${d === 0 ? 'HOY' : d === 1 ? 'mañana' : 'en ' + d + ' días'} (${pF(h.f)})${h.exc ? ' · excluyente' : ''}`};
+}
+const pChip = a => a && a.t ? `<span class="chip" style="background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', p: '#eceff1'}[a.n] || '#f2f4f7'};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', p: '#455a64'}[a.n] || '#556'};white-space:normal">${esc(a.t)}</span>` : '';
+const pMand = l => (l.logo ? `<img src="${l.logo}" alt="" style="height:22px;max-width:90px;object-fit:contain;display:block">` : '') + esc(l.mand || '');
+function procesosHTML(hoy) {
+  if (!GEST.some(l => 'uneg' in l)) return '';
+  const act = GEST.filter(l => ['en_estudio', 'en_aprobacion'].includes(l.est) && l.reg !== 'oportunidad' && (!GUN || l.uneg === GUN));
+  const opo = GEST.filter(l => l.reg === 'oportunidad' && !['desistida', 'descartada', 'no_presentada', 'adjudicada', 'no_adjudicada'].includes(l.est) && (!GUN || l.uneg === GUN));
+  const orden = {r: 0, a: 1, v: 2, '': 3};
+  const filas = act.map(l => ({l, a: pAlerta(l, hoy)})).sort((x, y) => orden[x.a.n] - orden[y.a.n] || String(x.l.fNueva || x.l.fLim || '9').localeCompare(String(y.l.fNueva || y.l.fLim || '9')));
+  const nR = filas.filter(f => f.a.n === 'r').length, nA = filas.filter(f => f.a.n === 'a').length;
+  const cnt = k => GEST.filter(l => ['en_estudio', 'en_aprobacion'].includes(l.est) && l.reg !== 'oportunidad' && l.uneg === k).length;
+  return `<h3 style="margin:16px 0 6px">🔔 Licitaciones en curso: hitos y plazos</h3>
+    <div class="cap">Procesos en estudio o en aprobación. ${nR ? `<b style="color:#b71c1c">${nR} urgente(s) o vencido(s)</b> · ` : ''}${nA ? `<b style="color:#8a5300">${nA} con poco plazo</b> · ` : ''}Pinche un proceso para ver todos sus hitos.</div>
+    <div class="gsel noprint" style="margin:6px 0 8px">Unidad: <button type="button" class="gtab ${GUN ? '' : 'on'}" data-gun="">Todas</button>${Object.entries(PUNEG).map(([k, t]) => `<button type="button" class="gtab ${GUN === k ? 'on' : ''}" data-gun="${k}">${t} (${cnt(k)})</button>`).join('')}</div>
+    ${filas.length ? `<div class="tblwrap"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Unidad · responsable</th><th>Estado</th><th>Próximo hito</th><th>Entrega oferta</th></tr></thead><tbody>
+      ${filas.map(({l, a}) => `<tr data-proc="${esc(l.id)}" style="cursor:pointer"><td>${pMand(l)}</td><td>${esc(String(l.proy || '').slice(0, 80))}${l.cod ? `<div class="cap">${esc(l.cod)}</div>` : ''}</td><td>${esc(PUNEG[l.uneg] || '')}<div class="cap">${esc(l.resp || PRESP[l.uneg] || '')}</div></td><td>${esc(G_EST[l.est] || l.est)}</td><td>${pChip(a)}</td><td>${pF(l.fNueva || l.fLim)}${l.fNueva ? `<div class="cap">original ${pF(l.fLim)}</div>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="none">No hay licitaciones en curso' + (GUN ? ' en esta unidad' : '') + '.</div>'}
+    ${opo.length ? `<details style="margin-top:12px" ${window.G_OPO_OPEN ? 'open' : ''} id="gOpo"><summary style="cursor:pointer;font-weight:600;color:var(--navy)">💡 Oportunidades de negocio (${opo.length}) <span class="cap" style="font-weight:400">— pinche para ver u ocultar</span></summary>
+      <div class="tblwrap" style="margin-top:6px"><table><thead><tr><th>Mandante</th><th>Oportunidad</th><th>Con quién</th><th>Cómo llegó</th><th>Unidades</th><th>¿Licitación?</th></tr></thead><tbody>
+      ${opo.map(l => `<tr data-proc="${esc(l.id)}" style="cursor:pointer"><td>${pMand(l)}</td><td>${esc(String(l.proy || '').slice(0, 80))}</td><td>${esc(l.contacto || '—')}</td><td>${l.origenN === 'gestion_comercial' ? 'Gestión comercial' : l.origenN === 'otro' ? 'Otro medio' : '—'}</td><td class="cap">${esc(String(l.unids || l.uneg || '').split(',').filter(Boolean).map(k => PUNEG[k] || k).join(', '))}</td><td>${l.puedeLic ? 'Sí, puede' : '—'}</td></tr>`).join('')}
+      </tbody></table></div></details>` : ''}`;
+}
+function detalleProceso(id) {
+  const l = GEST.find(x => x.id === id); if (!l) return;
+  const hoy = new Date().toISOString().slice(0, 10), H = pHitos(l), a = pAlerta(l, hoy);
+  const fila = (t, f, extra, ok) => `<tr><td>${t}</td><td>${f ? pF(f) : '—'}</td><td>${extra || ''}</td><td>${f ? (ok ? '<span class="chip c-green">✓ Sí</span>' : (String(f).slice(0, 10) < hoy ? '<span class="chip c-red">Pendiente</span>' : '<span class="chip c-amber">Por venir</span>')) : ''}</td></tr>`;
+  $('mTitle').textContent = `${l.mand || ''} · ${G_EST[l.est] || l.est}`;
+  $('mBody').innerHTML = `${l.logo ? `<img src="${l.logo}" alt="" style="height:34px;max-width:160px;object-fit:contain">` : ''}<p style="margin:6px 0"><b>${esc(l.proy || '')}</b>${l.cod ? ' · ' + esc(l.cod) : ''}</p>
+    <p class="cap" style="margin:0 0 8px">${esc(PUNEG[l.uneg] || '')} · Responsable: <b>${esc(l.resp || PRESP[l.uneg] || '—')}</b>${l.estudio ? ' · Estudio: ' + esc(l.estudio) : ''}${l.reg === 'oportunidad' ? ' · <b>Oportunidad de negocio</b>' : l.reg === 'cotizacion' ? ' · Cotización' : ' · Licitación'}</p>
+    ${a.t ? `<p>${pChip(a)}</p>` : ''}
+    <div class="tblwrap"><table><thead><tr><th>Hito</th><th>Fecha</th><th>Condición</th><th>Realizado</th></tr></thead><tbody>
+      ${fila('Solicitud / invitación', l.fIni, '', true)}
+      ${fila('Reunión telemática', l.fReu, l.reuExc ? '<b>Excluyente</b>' : l.fReu ? 'No excluyente' : '', l.reuOk)}
+      ${fila('Visita a terreno', l.fVis, l.visExc ? '<b>Excluyente</b>' : l.fVis ? 'No excluyente' : '', l.visOk)}
+      ${fila('Ronda de preguntas', l.fPre, '', l.preOk)}
+      ${fila('Respuestas del mandante', l.fResp, '', l.respOk)}
+      ${fila('Entrega de oferta', l.fNueva || l.fLim, l.fNueva ? `Nueva fecha (original ${pF(l.fLim)})` : '', !!l.fEnv)}
+      ${l.fEnv ? fila('Oferta enviada', l.fEnv, l.oferta ? clp(+l.oferta) : '', true) : ''}
+    </tbody></table></div>
+    ${l.est === 'en_pausa' ? `<p class="cap">En pausa${l.fPausa ? ' desde ' + pF(l.fPausa) : ''}${l.fRetoma ? ' · retomada el ' + pF(l.fRetoma) : ''}.</p>` : ''}
+    ${['desistida', 'no_presentada', 'no_adjudicada', 'descartada'].includes(l.est) ? `<p class="cap">Motivo: <b>${esc(l.motivo || 'sin registrar')}</b>${['desistida', 'no_presentada'].includes(l.est) ? ' · Carta de excusa: ' + (l.carta ? 'enviada' : 'no') : ''}</p>` : ''}
+    ${l.reg === 'oportunidad' || l.contacto ? `<p class="cap">Con quién: ${esc(l.contacto || '—')} · Cómo llegó: ${l.origenN === 'gestion_comercial' ? 'gestión comercial' : l.origenN === 'otro' ? 'otro medio' : '—'}${l.puedeLic ? ' · puede transformarse en licitación' : ''}</p>` : ''}
+    ${l.notas ? `<p class="cap" style="white-space:pre-line">Notas: ${esc(l.notas)}</p>` : ''}`;
+  $('modal').hidden = false;
+}
 function renderGestion() {
   const box = $('gestion'); if (!GEST || !GEST.length) { box.hidden = true; return; }
   box.hidden = false;
@@ -961,6 +1037,7 @@ function renderGestion() {
     ${serie.length ? `<h3 style="margin:6px 0">Mes a mes: ofertas enviadas vs adjudicado</h3><div class="gbars">${serie.map(x => `<div class="gb" data-d="gmes:${x.m}" style="cursor:pointer" title="Ver ${gMesTxt(x.m)}"><div class="gbb"><div style="height:${Math.round(Math.sqrt(x.env / mx) * 100)}%;background:#9cc3ea" title="Enviado ${clp(x.env)}"></div><div style="height:${Math.round(Math.sqrt(x.adj / mx) * 100)}%;background:#1e8e3e" title="Adjudicado ${clp(x.adj)}"></div></div>${G_MES[+x.m.slice(5) - 1].slice(0, 3)}<div class="cap" style="font-size:10.5px;color:#1e8e3e">${x.adj ? mm(x.adj) : ''}</div><div class="cap" style="font-size:10px">${x.env ? 'env. ' + mm(x.env) : ''}</div></div>`).join('')}</div><div class="cap"><span style="display:inline-block;width:10px;height:10px;background:#9cc3ea"></span> Ofertas enviadas &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#1e8e3e"></span> Adjudicado (con prórrogas)</div>` : ''}
     <h3 style="margin:14px 0 6px">Adjudicadas · ${esc(perTxt)}</h3>${tabla(adj)}
     <h3 style="margin:14px 0 6px">Ofertas en espera de adjudicación</h3>${tabla(esp)}
+    ${procesosHTML(hoy)}
     ${pau.length ? `<details class="noprint" id="gPau" style="margin-top:14px" ${window.G_PAU_OPEN ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;color:var(--navy)">⏸ Ofertas en pausa (${pau.length}) · ${clp(sum(pau, l => +l.oferta))} <span class="small muted" style="font-weight:400">— pinche para ver u ocultar</span></summary>
       <div class="cap" style="margin:6px 0">Enviadas, pero el mandante las dejó detenidas sin fecha de respuesta. No se suman en "En espera".</div>${tabla(pau)}</details>` : ''}
   </div>`;
@@ -976,6 +1053,9 @@ function renderGestion() {
     all: {t: 'Todas las licitaciones y ofertas', s: `${L.length} procesos del registro comercial, del más reciente al más antiguo`, r: L.slice()}};
   $('gPer').value = GPER; $('gPer').onchange = () => { GPER = $('gPer').value; renderGestion(); };
   if ($('gPau')) $('gPau').ontoggle = () => { window.G_PAU_OPEN = $('gPau').open; };
+  if ($('gOpo')) $('gOpo').ontoggle = () => { window.G_OPO_OPEN = $('gOpo').open; };
+  box.querySelectorAll('[data-gun]').forEach(b => b.onclick = () => { GUN = b.dataset.gun; renderGestion(); });
+  box.querySelectorAll('[data-proc]').forEach(tr => tr.onclick = e => { if (e.target.closest('td.amt')) return; detalleProceso(tr.dataset.proc); });
   box.querySelectorAll('[data-glin]').forEach(tr => tr.onclick = e => { if (e.target.closest('td.n')) return; GLIN = GLIN === tr.dataset.glin ? '' : tr.dataset.glin; renderGestion(); });
 }
 /* ===== MAPA DE MAQUINARIA EN ARRIENDO (mismo bloque en app.html e index.html) ===== */
