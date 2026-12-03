@@ -348,6 +348,10 @@ function alertas() {
     const c = calc(a), nom = (esPruebaArr(a) ? '🧪 ' : '') + esc(a.descripcion), m = esc(mandante(a).nombre || ''), link = `<a href="#a-${a.id}">Abrir</a>`;
     const activo = a.estado === 'palabra' || a.estado === 'con_oc';
     if (activo && a.modalidad === 'hora') {
+      const exc = Math.round((c.pend - c.baseEf) * 10) / 10;
+      if (exc > 0.05) L.push({lv: 'red', ic: '💰', t: `<b>${nom}</b> (${m}): <b>se pasó ${nf(exc, 1)} h</b> sobre la base de ${nf(c.baseEf)} h del período. Cobrar las horas adicionales en el EDP (${clp(exc * (+a.tarifa || 0))} a la tarifa). ${link}`});
+      const contr = c.pers.reduce((t, p) => t + (+p.cantidad || 0), 0);
+      if (contr > 0 && c.avance > contr + 0.05) L.push({lv: 'red', ic: '📈', t: `<b>${nom}</b> (${m}): lleva ${nf(c.avance, 1)} h y lo contratado son ${nf(contr)} h: <b>${nf(c.avance - contr, 1)} h sobre lo contratado</b>. Cobrarlas como adicionales y pedir prórroga u OC por la diferencia. ${link}`});
       if (c.pend >= c.baseEf) L.push({lv: 'red', ic: '🔴', t: `<b>${nom}</b> (${m}): cumplió ${nf(c.pend)} de ${nf(c.baseEf)} h${c.diasFalla ? ` (mínimo ajustado por ${c.diasFalla} día(s) de falla)` : ''}. ${c.edpAbierto ? `<b>Cerrar EDP N° ${c.edpAbierto.n}</b>` : '<b>Confeccionar EDP</b>'} y confirmar con el mandante si prorroga o termina. ${link}`});
       else if (c.pend >= c.baseEf * uH) L.push({lv: 'amber', ic: '🟡', t: `<b>${nom}</b> (${m}): va en ${nf(c.pend)} de ${nf(c.baseEf)} h. <b>Avisar al mandante</b>: ¿prórroga o término? ${link}`});
       if (c.ultimo && days(c.ultimo, hoy) > 2) L.push({lv: 'blue', ic: '📋', t: `<b>${nom}</b>: último horómetro registrado el ${fd(c.ultimo)}. ${link}`});
@@ -945,15 +949,16 @@ function formTerminar(a) {
   };
 }
 
-let EDP_MIN = null;
+let EDP_MIN = null, EDP_EXT = null;
 function formEdp(a, e, final) {
   const c = calc(a), nuevo = !e;
   if (nuevo) {
     const last = c.edps[c.edps.length - 1];
     const desde = last && last.hasta ? addDays(last.hasta, 1) : a.fecha_inicio;
     const real = Math.max(0, Math.round(c.pend * 10) / 10);
-    const cant = a.modalidad === 'global' ? 1 : final ? Math.max(real, c.base) : (c.pend >= c.base ? c.base : real);
+    const cant = a.modalidad === 'global' ? 1 : Math.max(real, final || c.pend >= c.base ? c.base : 0);   // si se pasó de la base, se cobran las horas/días adicionales
     if (final && a.modalidad !== 'global' && real < c.base) EDP_MIN = {real, base: c.base}; else EDP_MIN = null;
+    EDP_EXT = a.modalidad !== 'global' && real > c.base + 0.05 ? {real, base: c.base, extra: Math.round((real - c.base) * 10) / 10} : null;
     const per = c.pers.filter(p => p.estado === 'con_oc').pop() || c.pers[c.pers.length - 1];
     e = {n: (last ? last.n : 0) + 1, desde, hasta: final ? a.fecha_fin : todayISO(), cantidad: cant, tarifa: a.tarifa, monto_mov: c.movCobrada ? 0 : (+a.movilizacion || 0),
       monto_desmov: final && !c.desmovCobrada ? (+a.desmovilizacion || 0) : 0, monto_otros: 0, estado: 'borrador', oc: per ? per.oc : '', periodo_id: per ? per.id : null,
@@ -964,7 +969,7 @@ function formEdp(a, e, final) {
       <div><label>N° EDP</label><input id="eN" inputmode="numeric" value="${e.n}"></div>
       <div><label>Desde</label><input type="date" id="eD" value="${e.desde || ''}"></div>
       <div><label>Hasta (corte)</label><input type="date" id="eH" value="${e.hasta || ''}"></div>
-      <div><label>Cantidad (${unidadMod(a.modalidad)})</label><input id="eC" inputmode="decimal" value="${e.cantidad ?? ''}">${nuevo && final && EDP_MIN ? `<div class="small" style="color:#9a5b00;margin-top:4px">Uso real: <b>${verU(a, EDP_MIN.real, 1)} ${uVer(a)}</b>, pero se cobra el <b>mínimo de ${verU(a, EDP_MIN.base)} ${uVer(a)}</b> de la cotización. <a href="#" id="eReal">Cobrar solo lo real</a> · <a href="#" id="eMin">Cobrar el mínimo</a></div>` : ''}</div>
+      <div><label>Cantidad (${unidadMod(a.modalidad)})</label><input id="eC" inputmode="decimal" value="${e.cantidad ?? ''}">${nuevo && EDP_EXT ? `<div class="small" style="color:#b3261e;margin-top:4px">⚠ Uso real <b>${verU(a, EDP_EXT.real, 1)} ${uVer(a)}</b>: base ${verU(a, EDP_EXT.base)} + <b>${verU(a, EDP_EXT.extra, 1)} ${uVer(a)} adicionales</b>, que se cobran a la tarifa (${clp(EDP_EXT.extra * (+a.tarifa || 0))}). ${final ? '' : '<a href="#" id="eSoloB">Cobrar solo la base (lo adicional pasa al próximo EDP)</a>'}</div>` : ''}${nuevo && final && EDP_MIN ? `<div class="small" style="color:#9a5b00;margin-top:4px">Uso real: <b>${verU(a, EDP_MIN.real, 1)} ${uVer(a)}</b>, pero se cobra el <b>mínimo de ${verU(a, EDP_MIN.base)} ${uVer(a)}</b> de la cotización. <a href="#" id="eReal">Cobrar solo lo real</a> · <a href="#" id="eMin">Cobrar el mínimo</a></div>` : ''}</div>
       <div><label>Tarifa</label><input id="eT" inputmode="numeric" value="${e.tarifa ?? ''}"></div>
       <div><label>Movilización $</label><input id="eMv" inputmode="numeric" value="${e.monto_mov ?? 0}"></div>
       <div><label>Desmovilización $</label><input id="eDm" inputmode="numeric" value="${e.monto_desmov ?? 0}"></div>
@@ -991,6 +996,7 @@ function formEdp(a, e, final) {
   $('eF').onchange = () => { if (val('eF') && val('eE') === 'borrador') $('eE').value = 'enviado'; };
   $('eCan').onclick = () => { closeModal(); go(); };
   if ($('eReal')) $('eReal').onclick = ev => { ev.preventDefault(); $('eC').value = EDP_MIN.real; $('eC').dispatchEvent(new Event('input')); };
+  if ($('eSoloB')) $('eSoloB').onclick = ev => { ev.preventDefault(); $('eC').value = EDP_EXT.base; $('eC').dispatchEvent(new Event('input')); };
   if ($('eMin')) $('eMin').onclick = ev => { ev.preventDefault(); $('eC').value = EDP_MIN.base; $('eC').dispatchEvent(new Event('input')); };
   if (!nuevo) $('eDel').onclick = () => { if (confirm('¿Eliminar este EDP?')) guardar(() => del('edps', e.id), 'EDP eliminado'); };
   $('eOk').onclick = () => {
@@ -2900,8 +2906,8 @@ calcOpen = false;
 new MutationObserver(() => { clearTimeout(markCalc.t); markCalc.t = setTimeout(markCalc, 30); }).observe(document.body, {childList: true, subtree: true});
 
 /* ===== MAPA DE MAQUINARIA EN ARRIENDO (mismo bloque en app.html e index.html) ===== */
-const MQ_FAM = [['martillo', /martillo|accesorio|ripper|placa compactadora|chancador/], ['aljibe', /aljibe|cisterna|estanque/], ['excavadora', /excavadora|excavator/],
-  ['bulldozer', /bulldozer|dozer|tractor (de )?oruga/], ['retro', /retro/], ['motoniveladora', /motoniveladora|niveladora|grader/], ['cargador', /cargador|minicargador|bobcat/],
+const MQ_FAM = [['martillo', /martillo|accesorio|ripper|placa compactadora|chancador/], ['aljibe', /aljibe|cisterna|estanque/], ['retro', /retro|backhoe/], ['excavadora', /excavadora|excavator/],
+  ['bulldozer', /bulldozer|dozer|tractor (de )?oruga/], ['motoniveladora', /motoniveladora|niveladora|grader/], ['cargador', /cargador|minicargador|bobcat/],
   ['rodillo', /rodillo|compactador/], ['grua', /gr[uú]a|pluma|camión pluma/], ['camioneta', /camioneta|4x4|pick ?up|mini ?bus|porter|furg/], ['camion', /cami[oó]n|tolva|tracto|rampla|cama baja/]];
 const mqFam = t => { t = (t || '').toLowerCase(); const f = MQ_FAM.find(([, r]) => r.test(t)); return f ? f[0] : 'generico'; };
 const MQ_NOM = {excavadora: 'Excavadora', bulldozer: 'Bulldozer', retro: 'Retroexcavadora', motoniveladora: 'Motoniveladora', cargador: 'Cargador', rodillo: 'Rodillo', aljibe: 'Camión aljibe', camion: 'Camión', camioneta: 'Camioneta', grua: 'Camión pluma', martillo: 'Accesorio', generico: 'Equipo'};

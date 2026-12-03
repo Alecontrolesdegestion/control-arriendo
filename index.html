@@ -31,18 +31,18 @@
   .gsel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}.gtab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--navy)}.gtab:hover{background:#eaf3fc}.gtab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
   .gsel select{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit}
   [hidden]{display:none !important}
-  .meta-box{margin-top:12px;padding:12px 14px;border:1px solid #d6e2f0;border-radius:12px;background:linear-gradient(180deg,#f7fbff,#fff)}
-  .meta-bar{position:relative;height:26px;border-radius:13px;background:#e8eef5;margin-top:8px}
-  .meta-fill{height:100%;width:var(--w);border-radius:13px;animation:metaUp 1.6s ease-out;box-shadow:inset 0 -3px 0 rgba(0,0,0,.08)}
+  .rs-top{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}
+  .meta-box{flex:0 1 300px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
+  .meta-bar{position:relative;flex:1;height:10px;border-radius:5px;background:#e3e9f1;overflow:hidden}
+  .meta-fill{height:100%;width:var(--w);border-radius:5px;animation:metaUp 1.4s ease-out}
   @keyframes metaUp{from{width:0}}
-  .meta-tick{position:absolute;top:0;bottom:0;border-left:2px dashed rgba(255,255,255,.95)}.meta-tick i{position:absolute;top:28px;left:-12px;font-size:10px;color:#667;font-style:normal}
-  .meta-flag{position:absolute;right:-8px;top:-16px;font-size:20px}
+  .meta-tick{position:absolute;top:0;bottom:0;border-left:1px solid rgba(255,255,255,.9)}
   .kpi.main .rs-sub{color:rgba(255,255,255,.85)}.kpi.main .rs-sub b{color:#fff}.rs-logo{height:28px;max-width:110px;object-fit:contain;display:block;margin-bottom:2px}
   .sectit{font-size:15px;color:var(--navy);margin:22px 0 10px;padding-bottom:4px;border-bottom:2px solid var(--line)}
   .rs-k{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rs-k .kpi{cursor:pointer}.rs-k .kpi .val{font-size:24px}.rs-sub{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:4px}
   .rs-tb td,.rs-tb th{white-space:nowrap}.rs-tb td.w{white-space:normal;min-width:180px}.rs-tb tr.rw{cursor:pointer}.rs-tb tr.rw:hover td{background:#f4f8fd}.rs-tb tfoot td{font-weight:700;background:#eef3f9}
-  .rs-sum{width:100%;max-width:720px}.rs-sum th{font-size:11.5px;padding:5px 8px}.rs-sum td{font-size:13px;padding:5px 8px}.rs-sum td.n{font-size:14px}.rs-sum tbody tr.rw{cursor:pointer}.rs-sum tbody tr.rw:hover td{background:#f4f8fd}
-  .rs-sum tfoot td{font-weight:700;background:#e8f1e9;border-top:2px solid var(--navy);font-size:13.5px}.rs-sum tfoot td.n{font-size:15px;color:#1b5e20}.rs-sum tfoot tr{cursor:pointer}
+  .rs-sum{width:100%;max-width:640px}.rs-sum th{font-size:11px;padding:4px 7px}.rs-sum td{font-size:12.5px;padding:4px 7px}.rs-sum td.n{font-size:13px}.rs-sum td .small{font-size:11px}.rs-sum tbody tr.rw{cursor:pointer}.rs-sum tbody tr.rw:hover td{background:#f4f8fd}
+  .rs-sum tfoot td{font-weight:700;background:#eef6ef;border-top:1px solid var(--navy);font-size:12.5px}.rs-sum tfoot td.n{font-size:13.5px;color:#1b5e20}.rs-sum tfoot tr{cursor:pointer}
   .disp{font-size:12px}.disp.ok{color:#2e7d32}.disp.pr{color:#b26a00}
   @media(max-width:760px){.rs-k{grid-template-columns:1fr}}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
@@ -788,17 +788,22 @@ function tramosEquipo(x) {
   return out;
 }
 // Reparto por meses calendario: cada mes pesa (días cubiertos / días del mes). Un período de 3 meses completos queda dividido exactamente en 3.
+// Reparto por ciclos de cobro (como los EDP mensuales): el período se divide en N partes iguales (N = días / 30, redondeado)
+// y cada parte cae en el mes en que parte ese ciclo. Ej.: 3 meses desde el 10-dic → 1/3 dic, 1/3 ene, 1/3 feb.
+const nCiclos = t => Math.max(1, Math.round(diasU(t.d1, t.d2) / 30));
 function pesosTramo(t) {
-  if (t._w) return t._w; const raw = {}; let m = t.d1.slice(0, 7), tot = 0;
-  for (let k = 0; k < 60 && m <= t.d2.slice(0, 7); k++) { const m1 = m + '-01', m2 = finMesU(m), a = t.d1 > m1 ? t.d1 : m1, b = t.d2 < m2 ? t.d2 : m2;
-    if (a <= b) { raw[m] = diasU(a, b) / diasU(m1, m2); tot += raw[m]; } m = mesSum(m, 1); }
-  Object.keys(raw).forEach(k => { raw[k] = tot ? raw[k] / tot : 0; }); t._w = raw; return raw;
+  if (t._w) return t._w; const raw = {}, n = nCiclos(t), m0 = t.d1.slice(0, 7);
+  for (let k = 0; k < n; k++) { const m = mesSum(m0, k); raw[m] = (raw[m] || 0) + 1 / n; }
+  t._w = raw; return raw;
 }
+const mesUltCiclo = t => mesSum(t.d1.slice(0, 7), nCiclos(t) - 1);   // mes del último cobro del período
+// desmovilización: va junto al último cobro (último ciclo del último período). Si el servicio ya terminó, en el mes de término.
+const mesDesmov = E => E.x.estado === 'terminado' && E.x.fin ? E.x.fin.slice(0, 7) : E.tr.length ? mesUltCiclo(E.tr[E.tr.length - 1]) : null;
 function ventaMes(E, ym) {   // venta de un equipo en el mes: parte proporcional de cada período + movilización (mes de inicio) + desmovilización (al terminar)
   let v = 0;
   E.tr.forEach(t => { const w = pesosTramo(t); if (w[ym]) v += t.monto * w[ym]; });
   if (E.x.mov && E.ini && E.ini.slice(0, 7) === ym) v += +E.x.mov;
-  if (E.x.desmov && E.x.estado === 'terminado' && E.x.fin && E.x.fin.slice(0, 7) === ym) v += +E.x.desmov;
+  if (E.x.desmov && mesDesmov(E) === ym) v += +E.x.desmov;
   return v;
 }
 function equiposRes() {
@@ -815,20 +820,20 @@ function metaHTML(EQ, ym, ymHoy) {
   const est = ym < ymHoy ? 'cerrado' : ym === ymHoy ? 'en curso' : 'proyectado';
   const msg = pct >= 100 ? '🏆 ¡Meta cumplida!' + (pct > 100.5 ? ` Se superó en ${clp(v - META_MES)}.` : '') : pct >= 75 ? '💪 Muy cerca: falta poco.' : pct >= 50 ? '📈 Pasamos la mitad del camino.' : pct >= 25 ? '🚜 Avanzando.' : '⛏️ Partiendo: hay espacio para más equipos en faena.';
   const ms = []; for (let k = -5; k <= 2; k++) ms.push(mesSum(ymHoy, k));
-  const vals = ms.map(vm), mx = Math.max(META_MES * 1.15, ...vals), H = 120, W = 44, G = 14, x0 = 8, yM = H - META_MES / mx * H, AW = x0 * 2 + ms.length * (W + G);
-  const svg = `<svg viewBox="0 0 ${AW} ${H + 30}" style="width:100%;max-width:560px;height:auto" role="img" aria-label="Venta por mes contra la meta">
+  const vals = ms.map(vm), mx = Math.max(META_MES * 1.15, ...vals), H = 70, W = 26, G = 8, x0 = 8, yM = H - META_MES / mx * H, AW = x0 * 2 + ms.length * (W + G);
+  const svg = `<svg viewBox="0 0 ${AW} ${H + 30}" style="width:100%;height:auto" role="img" aria-label="Venta por mes contra la meta">
     ${ms.map((m, i) => { const h = Math.max(2, vals[i] / mx * H), x = x0 + i * (W + G), q = vals[i] / META_MES * 100, fut = m > ymHoy;
       return `<g><rect x="${x}" y="${H - h}" width="${W}" height="${h}" rx="5" fill="${col(q)}" opacity="${fut ? .45 : m === ym ? 1 : .8}" ${m === ym ? 'stroke="#0b2f5b" stroke-width="2"' : ''}><title>${mesTxt(m)}: ${clp(vals[i])} (${Math.round(q)}% de la meta)${fut ? ' · proyectado' : ''}</title></rect>
         <text x="${x + W / 2}" y="${H - h - 4}" text-anchor="middle" font-size="10" fill="#334">${Math.round(q)}%</text>
         <text x="${x + W / 2}" y="${H + 14}" text-anchor="middle" font-size="10" fill="#556" font-weight="${m === ymHoy ? 700 : 400}">${mesCorto(m)}</text>${fut ? `<text x="${x + W / 2}" y="${H + 26}" text-anchor="middle" font-size="9" fill="#889">proy.</text>` : ''}</g>`; }).join('')}
     <line x1="0" x2="${AW}" y1="${yM}" y2="${yM}" stroke="#0b2f5b" stroke-dasharray="5 4" stroke-width="1.5"/><text x="4" y="${yM - 4}" font-size="10" fill="#0b2f5b" font-weight="700">Meta ${clp(META_MES)}</text></svg>`;
-  return `<div class="meta-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
-      <div><b style="font-size:15px;color:var(--navy)">🎯 Meta mensual de la maquinaria: ${clp(META_MES)}</b><div class="cap">${esc(mesTxt(ym))} (${est}) · arriendos y servicios con máquinas, por licitación o arriendo directo.</div></div>
-      <div style="text-align:right"><div style="font-size:26px;font-weight:800;color:${col(pct)}">${Math.round(pct)}%</div><div class="cap">${clp(v)} de ${clp(META_MES)}</div></div></div>
-    <div class="meta-bar" title="${Math.round(pct)}% de la meta"><div class="meta-fill" style="--w:${Math.min(100, pct).toFixed(1)}%;background:${col(pct)}"></div>
-      ${[25, 50, 75].map(q => `<span class="meta-tick" style="left:${q}%"><i>${q}%</i></span>`).join('')}<span class="meta-flag">🏁</span></div>
-    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:18px"><span style="font-weight:600">${msg}</span><span class="cap">${falta ? `Faltan <b>${clp(falta)}</b> para la meta${est === 'en curso' ? ' este mes' : ''}.` : ''}</span></div>
-    <div style="margin-top:8px">${svg}</div><div class="cap">Últimos 6 meses y proyección de los 2 siguientes. Verde = meta cumplida. Pase el cursor sobre una barra para ver el monto.</div></div>`;
+  const M = x => '$' + (x / 1e6).toLocaleString('es-CL', {maximumFractionDigits: 1}) + ' M';
+  return `<div class="meta-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px">
+      <b style="font-size:13px;color:var(--navy)">🎯 Meta mensual ${M(META_MES)}</b><span class="cap">${esc(mesCorto(ym))} · ${est}</span></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:5px"><div class="meta-bar" title="${clp(v)} de ${clp(META_MES)}"><div class="meta-fill" style="--w:${Math.min(100, pct).toFixed(1)}%;background:${col(pct)}"></div>${[25, 50, 75].map(q => `<span class="meta-tick" style="left:${q}%"></span>`).join('')}</div>
+      <b style="font-size:16px;color:${col(pct)};min-width:44px;text-align:right">${Math.round(pct)}%</b></div>
+    <div class="cap" style="margin-top:3px">${M(v)} vendido${falta ? ` · faltan <b>${M(falta)}</b>` : ' · ' + msg}</div>
+    <details style="margin-top:4px"><summary class="cap" style="cursor:pointer">Ver evolución por mes</summary><div style="margin-top:4px">${svg}</div></details></div>`;
 }
 function renderResumen() {
   const box = $('resumen'); if (!box) return;
@@ -866,12 +871,11 @@ function renderResumen() {
     return `<h3 style="color:var(--navy);font-size:14px;margin:14px 0 6px">${tit}</h3><div class="tblwrap"><table class="rs-tb"><thead><tr><th>Equipo / servicio</th><th>Dónde está</th><th>Período vigente</th><th>Hasta cuándo</th><th class="n">Venta ${esc(mesCorto(ym))}</th><th class="n">Proyección ${esc(mesCorto(ymSig))}</th><th class="n">Total contrato</th></tr></thead>
       <tbody>${vis.map(fila).join('')}</tbody><tfoot><tr><td colspan="4">Total ${key}</td>${AMT('rs:' + key + ':m', 'Total ' + key + ' · ' + mesTxt(ym), S(vis, E => ventaMes(E, ym)), true)}${AMT('rs:' + key + ':s', 'Total ' + key + ' · ' + mesTxt(ymSig), S(vis, E => ventaMes(E, ymSig)))}${AMT('rs:' + key + ':t', 'Total ' + key + ' · contratos', S(vis, E => E.total))}</tr></tfoot></table></div>`; };
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
-      <div class="cap">Venta de cada arriendo repartida en los meses de su período (montos netos). Mes ${fin}. La desmovilización se cuenta al terminar el servicio.</div></div>
+      <div class="cap">Venta de cada arriendo repartida como se cobra: el período se divide en partes iguales por mes de cobro (3 meses = ÷3). La movilización va en el primer cobro y la desmovilización en el último (montos netos). Mes ${fin}.</div></div>
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
-    ${metaHTML(EQ, ym, ymHoy)}
-    <div class="tblwrap" style="margin-top:10px"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
+    <div class="rs-top"><div class="tblwrap" style="flex:1 1 460px;margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
-      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>
+      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>${metaHTML(EQ, ym, ymHoy)}</div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
   box.hidden = false;
@@ -910,7 +914,7 @@ function renderResumenTotal(EQ, modo, hoy) {   // total vendido: todo el histori
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr><td>${l}</td>${AMT('rst:' + k + modo, l.slice(3) + ' · ' + tit, S(arr, ven), true)}${AMT('rsh:' + k + modo, l.slice(3) + ' · hasta ' + mesTxt(ymHoy), S(arr, aHoy))}${AMT('rsp:' + k + modo, l.slice(3) + ' · por devengar', S(arr, ven) - S(arr, aHoy))}</tr>`).join('')}
       </tbody><tfoot><tr><td>Total general</td>${AMT('rst:tot' + modo, 'Total · ' + tit, S(EQ, ven), true)}${AMT('rsh:tot' + modo, 'Total · hasta ' + mesTxt(ymHoy), S(EQ, aHoy), true)}${AMT('rsp:tot' + modo, 'Total · por devengar', S(EQ, ven) - S(EQ, aHoy), true)}</tr></tfoot></table></div>
     ${tabla('🚜 Maquinaria', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
-    <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. La desmovilización de servicios aún en curso no se cuenta hasta que terminen.</div></div>`;
+    <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. La movilización se cuenta en el primer cobro y la desmovilización en el último.</div></div>`;
   box.hidden = false;
   $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
   box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ymHoy); });
@@ -937,13 +941,13 @@ function detalleEquipo(E, ym) {
   $('mTitle').textContent = `${E.nom} · ${E.x.mand}`;
   $('mBody').innerHTML = `<p class="cap" style="margin-top:0">${esc(E.x.eq)}${E.x.area ? ' · ' + esc(E.x.area) : ''} · ${E.activo ? 'en arriendo hasta ' + mqF(E.fin) + (E.estFin ? ' (estimado)' : '') : 'servicio terminado'}</p>
     <h3 style="font-size:13px;margin:8px 0 4px;color:var(--navy)">Períodos</h3><div class="tblwrap"><table><thead><tr><th>Período</th><th>Fechas</th><th class="n">Cantidad</th><th class="n">Tarifa</th><th class="n">Monto</th><th>OC</th></tr></thead><tbody>
-    ${E.tr.map(t => { const nm = Math.round(diasU(t.d1, t.d2) / 30); return `<tr><td>N° ${t.n} · ${t.tipo === 'inicial' ? 'Inicial' : 'Prórroga'}${nm >= 2 ? `<div class="small muted">${nm} meses · ≈ ${clp(t.monto / nm)} por mes</div>` : ''}</td><td>${mqF(t.d1)} al ${mqF(t.d2)}${t.est ? ' (est.)' : ''}</td><td class="n">${t.cant ? t.cant.toLocaleString('es-CL') : '—'}</td><td class="n">${t.tarifa ? clp(t.tarifa) : '—'}</td>${AMT('rse:' + E.x.id + t.n, E.nom + ' · período ' + t.n, t.monto)}<td>${t.conOc ? esc(t.oc || 'Con OC') : 'Sin OC'}</td></tr>`; }).join('')}
-    ${E.x.mov ? `<tr><td colspan="4">Movilización (mes de inicio)</td>${AMT('rse:' + E.x.id + 'mv', E.nom + ' · movilización', +E.x.mov)}<td></td></tr>` : ''}
-    ${E.x.desmov ? `<tr><td colspan="4">Desmovilización (cobro final, al terminar)</td>${AMT('rse:' + E.x.id + 'dm', E.nom + ' · desmovilización', +E.x.desmov)}<td></td></tr>` : ''}
+    ${E.tr.map(t => { const nm = nCiclos(t); return `<tr><td>N° ${t.n} · ${t.tipo === 'inicial' ? 'Inicial' : 'Prórroga'}${nm >= 2 ? `<div class="small muted">${nm} meses · ${clp(t.monto / nm)} por mes de cobro</div>` : ''}</td><td>${mqF(t.d1)} al ${mqF(t.d2)}${t.est ? ' (est.)' : ''}</td><td class="n">${t.cant ? t.cant.toLocaleString('es-CL') : '—'}</td><td class="n">${t.tarifa ? clp(t.tarifa) : '—'}</td>${AMT('rse:' + E.x.id + t.n, E.nom + ' · período ' + t.n, t.monto)}<td>${t.conOc ? esc(t.oc || 'Con OC') : 'Sin OC'}</td></tr>`; }).join('')}
+    ${E.x.mov ? `<tr><td colspan="4">Movilización (primer cobro${E.ini ? ', ' + mesTxt(E.ini.slice(0, 7)) : ''})</td>${AMT('rse:' + E.x.id + 'mv', E.nom + ' · movilización', +E.x.mov)}<td></td></tr>` : ''}
+    ${E.x.desmov ? `<tr><td colspan="4">Desmovilización (último cobro${mesDesmov(E) ? ', ' + mesTxt(mesDesmov(E)) : ''}${E.activo ? ', se corre si hay prórroga' : ''})</td>${AMT('rse:' + E.x.id + 'dm', E.nom + ' · desmovilización', +E.x.desmov)}<td></td></tr>` : ''}
     </tbody></table></div>
     <h3 style="font-size:13px;margin:12px 0 4px;color:var(--navy)">Venta mes a mes</h3><div class="tblwrap"><table><thead><tr>${ms.map(mm => `<th class="n">${esc(mesCorto(mm))}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody><tr>
     ${ms.map(mm => AMT('rsm:' + E.x.id + mm, E.nom + ' · ' + mesTxt(mm), ventaMes(E, mm), mm === ym)).join('')}${AMT('rsm:' + E.x.id + 'T', E.nom + ' · total', ms.reduce((t, mm) => t + ventaMes(E, mm), 0), true)}</tr></tbody></table></div>
-    <p class="small muted">La desmovilización se cuenta en el mes en que termina el servicio; mientras siga en arriendo queda como cobro final.</p>`;
+    <p class="small muted">Cada período se reparte en partes iguales por mes de cobro. Movilización en el primer cobro; desmovilización en el último (si se registra una prórroga, pasa al último cobro de la prórroga).</p>`;
   $('modal').hidden = false; try { markSel(); } catch (e) {}
 }
 let GEST = null, GPER = 'mes', GSETS = {}, GLIN = '';
@@ -1094,8 +1098,8 @@ function renderGestion() {
   box.querySelectorAll('[data-glin]').forEach(tr => tr.onclick = e => { if (e.target.closest('td.n')) return; GLIN = GLIN === tr.dataset.glin ? '' : tr.dataset.glin; renderGestion(); });
 }
 /* ===== MAPA DE MAQUINARIA EN ARRIENDO (mismo bloque en app.html e index.html) ===== */
-const MQ_FAM = [['martillo', /martillo|accesorio|ripper|placa compactadora|chancador/], ['aljibe', /aljibe|cisterna|estanque/], ['excavadora', /excavadora|excavator/],
-  ['bulldozer', /bulldozer|dozer|tractor (de )?oruga/], ['retro', /retro/], ['motoniveladora', /motoniveladora|niveladora|grader/], ['cargador', /cargador|minicargador|bobcat/],
+const MQ_FAM = [['martillo', /martillo|accesorio|ripper|placa compactadora|chancador/], ['aljibe', /aljibe|cisterna|estanque/], ['retro', /retro|backhoe/], ['excavadora', /excavadora|excavator/],
+  ['bulldozer', /bulldozer|dozer|tractor (de )?oruga/], ['motoniveladora', /motoniveladora|niveladora|grader/], ['cargador', /cargador|minicargador|bobcat/],
   ['rodillo', /rodillo|compactador/], ['grua', /gr[uú]a|pluma|camión pluma/], ['camioneta', /camioneta|4x4|pick ?up|mini ?bus|porter|furg/], ['camion', /cami[oó]n|tolva|tracto|rampla|cama baja/]];
 const mqFam = t => { t = (t || '').toLowerCase(); const f = MQ_FAM.find(([, r]) => r.test(t)); return f ? f[0] : 'generico'; };
 const MQ_NOM = {excavadora: 'Excavadora', bulldozer: 'Bulldozer', retro: 'Retroexcavadora', motoniveladora: 'Motoniveladora', cargador: 'Cargador', rodillo: 'Rodillo', aljibe: 'Camión aljibe', camion: 'Camión', camioneta: 'Camioneta', grua: 'Camión pluma', martillo: 'Accesorio', generico: 'Equipo'};
