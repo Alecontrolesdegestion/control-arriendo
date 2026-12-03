@@ -156,7 +156,7 @@ mark.cpfal{background:#fff3b8;color:inherit}
 @media print{mark.cpfal{background:none}.cpwrap{overflow:visible;padding:0}.cp .pg{width:auto;min-height:252mm;margin:0;padding:0;border:none;box-shadow:none;break-after:page}.cp .pg:last-child{break-after:auto}.cp [data-v]{border-bottom:none}.cp .cpfal{background:none}.cpx:hover,.cpx:focus{box-shadow:none;background:none}body.printcp main{max-width:none}}
 .ofwrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);padding:6px}
 a.btn{display:inline-block}
-.lic-tb{table-layout:fixed;width:100%}.lic-tb td{overflow-wrap:anywhere}.lic-tb thead th{position:sticky;top:0;z-index:2;background:#e9f0f8;padding:7px 8px}.lic-tb td{padding:6px 8px;font-size:13px}.lic-tb .chip{font-size:11.5px}
+.lic-tb{table-layout:fixed;width:100%}.lic-tb td{overflow-wrap:anywhere}.lic-tb thead th{position:sticky;top:0;z-index:2;background:#e9f0f8;padding:7px 8px}.lic-tb td{padding:6px 8px;font-size:13px}.lic-tb .chip{font-size:11.5px;white-space:normal;display:inline-block;max-width:100%;line-height:1.3;word-break:normal;overflow-wrap:anywhere;text-align:left}.lic-tb td{vertical-align:middle}
 </style>
 </head>
 <body>
@@ -266,6 +266,7 @@ async function loadAll() {
   D.hasArea = D.arriendos.some(a => 'area' in a);
   D.hasLinea = (D.licitaciones || []).some(l => 'linea' in l);
   D.hasHitos = (D.licitaciones || []).some(l => 'fecha_limite_oferta' in l);
+  D.hasTram = (D.licitaciones || []).some(l => 'tramites' in l);
   setTimeout(guardarUbic, 1500);
   if (!('mantencion_250' in D.P)) { const row = {clave: 'mantencion_250', valor: 1500000, descripcion: 'Valor por mantención de 250 h cobrada al mandante (traslado ida y vuelta de personal y vehículo). No aplica a mandantes con mantención incluida (Fenix).'};
     api('parametros', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify([row])}).then(() => { D.parametros.push(row); D.P.mantencion_250 = row.valor; }).catch(() => {}); }
@@ -2498,7 +2499,7 @@ const REGS = [['licitacion', 'Licitación'], ['cotizacion', 'Cotización'], ['op
 const unegLic = l => l.unidad_negocio || ((l.es_arriendo || (typeof lineaLic === 'function' && lineaLic(l) === 'maquinaria') || /^\s*(arriendo|bulldozer|excavadora|retroexcavadora|motoniveladora|martillo)/i.test(l.proyecto || '')) ? 'maquinaria'
   : /maestranza/i.test((l.tipo_servicio || '') + ' ' + (l.unidad || '')) ? 'maestranza' : /transporte/i.test((l.tipo_servicio || '') + ' ' + (l.unidad || '')) ? 'transporte' : /obra civil/i.test(l.tipo_servicio || '') ? 'obras_civiles' : 'servicios_mineria');
 const UCOL = {maquinaria: '#0b5cad', transporte: '#7b1fa2', maestranza: '#c25e00', obras_civiles: '#00796b', servicios_mineria: '#2e7d32'};
-const respCel = l => { const u = unegLic(l), c = UCOL[u] || '#555'; return `<td style="border-left:4px solid ${c}"><b style="color:${c};white-space:nowrap">${esc(l.responsable || respDe(u))}</b><div class="small muted">${esc(unegTxt(u))}</div></td>`; };
+const respCel = l => { const u = unegLic(l), c = UCOL[u] || '#555'; return `<td style="border-left:4px solid ${c}"><b style="color:${c}">${esc(l.responsable || respDe(u))}</b><div class="small muted">${esc(unegTxt(u))}</div></td>`; };
 const unegTxt = k => (UNEG.find(u => u[0] === k) || [0, k || '—'])[1], respDe = k => (UNEG.find(u => u[0] === k) || [0, 0, ''])[2];
 const regLic = l => l.tipo_registro || (l.origen === 'excel' ? 'licitacion' : 'cotizacion');
 function hitosLic(l) {   // hitos con fecha de un proceso
@@ -2508,19 +2509,26 @@ function hitosLic(l) {   // hitos con fecha de un proceso
   add('pre', 'Ronda de preguntas', l.fecha_preguntas, l.preguntas_enviadas);
   add('res', 'Respuestas del mandante', l.fecha_respuestas, l.respuestas_recibidas);
   add('ofe', 'Entrega de oferta' + (l.fecha_oferta_nueva ? ' (nueva fecha)' : ''), l.fecha_oferta_nueva || l.fecha_limite_oferta, !!l.fecha_envio || ['enviada', 'en_pausa', 'adjudicada', 'no_adjudicada'].includes(l.estado));
-  return H;
+  return H.concat(tramLic(l));
+}
+const leeT = () => [...document.querySelectorAll('#lTrL .lTrF')].map(r => ({t: r.querySelector('.tT').value.trim(), f: r.querySelector('.tF').value || null, h: r.querySelector('.tH').value || '', canal: r.querySelector('.tC').value, ok: r.querySelector('.tK').checked}));
+const TCANAL = {ariba: 'Ariba', correo: 'correo', portal: 'portal del mandante', otro: 'otro medio'};
+function tramLic(l) {   // trámites posteriores a la oferta (aclaraciones técnicas, antecedentes, etc.) con fecha y hora límite
+  return (Array.isArray(l.tramites) ? l.tramites : []).filter(t => t && t.f).map(t => ({k: 'tra', t: (t.t || 'Trámite') + (t.canal ? ' vía ' + (TCANAL[t.canal] || t.canal) : ''), f: t.f, h: t.h || '', ok: !!t.ok, exc: false}));
 }
 function alertaLic(l, hoy) {   // nivel: r = urgente/vencido · a = poco plazo · v = en plazo · p = en pausa
   hoy = hoy || todayISO();
   if (l.estado === 'en_pausa') return {nivel: 'p', txt: '⏸ En pausa' + (l.fecha_pausa ? ` desde ${fd(l.fecha_pausa)} · ${days(l.fecha_pausa, hoy)} días de desfase` : '')};
-  if (!['en_estudio', 'en_aprobacion'].includes(l.estado)) return {nivel: '', txt: ''};
-  const H = hitosLic(l).filter(h => !h.ok).sort((a, b) => a.f.localeCompare(b.f));
+  const enCurso = ['en_estudio', 'en_aprobacion'].includes(l.estado);
+  if (!enCurso && ['desistida', 'no_presentada', 'descartada'].includes(l.estado)) return {nivel: '', txt: ''};
+  const H = (enCurso ? hitosLic(l) : tramLic(l)).filter(h => !h.ok).sort((a, b) => (a.f + a.h).localeCompare(b.f + b.h));
+  if (!enCurso && !H.length) return {nivel: '', txt: ''};
   if (!H.length) return {nivel: '', txt: 'Sin hitos con fecha'};
   const venc = H.find(h => h.f < hoy && h.k !== 'res');
-  if (venc) return {nivel: 'r', txt: `⚠ ${venc.t} vencida (${fd(venc.f)})${venc.exc ? ' · EXCLUYENTE' : ''}`};
+  if (venc) return {nivel: 'r', txt: `⚠ ${venc.t} vencida (${fd(venc.f)}${venc.h ? ' ' + venc.h + ' h' : ''})${venc.exc ? ' · EXCLUYENTE' : ''}`};
   const h = H.find(x => x.f >= hoy) || H[0], d = days(hoy, h.f);
   if (h.f < hoy) return {nivel: 'a', txt: `${h.t} pendiente desde ${fd(h.f)}`};
-  return {nivel: d <= 2 ? 'r' : d <= 5 ? 'a' : 'v', txt: `${h.t}: ${d === 0 ? 'HOY' : d === 1 ? 'mañana' : 'en ' + d + ' días'} (${fd(h.f)})${h.exc ? ' · excluyente' : ''}`};
+  return {nivel: d <= 2 ? 'r' : d <= 5 ? 'a' : 'v', txt: `${h.t}: ${d === 0 ? 'HOY' : d === 1 ? 'mañana' : 'en ' + d + ' días'} (${fd(h.f)}${h.h ? ' ' + h.h + ' h' : ''})${h.exc ? ' · excluyente' : ''}`};
 }
 const chipAl = a => a && a.txt ? `<span class="chip" style="background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', p: '#eceff1'}[a.nivel] || '#f2f4f7'};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', p: '#455a64'}[a.nivel] || '#556'}">${esc(a.txt)}</span>` : '';
 const LCOL = {no_presentada: '#8a8a8a', en_estudio: '#6b7a90', en_aprobacion: '#9a5b00', enviada: '#1e8e3e', en_pausa: '#7a8fb0', adjudicada: '#1e8e3e', no_adjudicada: '#b3261e', desistida: '#8a8a8a', descartada: '#8a8a8a'};
@@ -2608,12 +2616,12 @@ function vGestion() {
     const pau = L.filter(l => l.estado === 'en_pausa').length;
     if (!A.length && !pau) return '';
     A.sort((x, y) => ({r: 0, a: 1, v: 2}[x.a.nivel] - {r: 0, a: 1, v: 2}[y.a.nivel]));
-    return `<div class="card"><h3 style="margin:0 0 6px">🔔 Plazos de licitaciones</h3><div class="small muted" style="margin-bottom:6px">Procesos en estudio o en aprobación con hitos vencidos o próximos (reunión, visita, preguntas, entrega de oferta). Rojo: vencido o ≤ 2 días · Ámbar: ≤ 5 días.${pau ? ` ${pau} en pausa (ver filtro "En pausa").` : ''}</div>
+    return `<div class="card"><h3 style="margin:0 0 6px">🔔 Plazos de licitaciones</h3><div class="small muted" style="margin-bottom:6px">Procesos con hitos vencidos o próximos (reunión, visita, preguntas, entrega de oferta) y ofertas ya enviadas con trámites pendientes (aclaraciones, antecedentes). Rojo: vencido o ≤ 2 días · Ámbar: ≤ 5 días.${pau ? ` ${pau} en pausa (ver filtro "En pausa").` : ''}</div>
       ${A.length ? `<div class="tw"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Responsable</th><th>Alerta</th></tr></thead><tbody>${A.map(({l, a}) => `<tr data-alic="${l.id}" style="cursor:pointer"><td>${esc(l.mandante || '')}</td><td>${esc((l.proyecto || '').slice(0, 70))}</td>${respCel(l)}<td>${chipAl(a)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`; })()}
   <div class="card">
     <div class="row" style="gap:6px;margin-bottom:8px">${[['abiertas', 'Abiertas'], ['enviada', 'Enviadas'], ['en_pausa', 'En pausa'], ['adjudicada', 'Adjudicadas'], ['no_adjudicada', 'No adjudicadas'], ['desistida', 'Desistidas'], ['no_presentada', 'No presentadas'], ['todas', 'Todas']].map(([k, t]) => `<button class="sm ${GF.est === k ? 'pri' : ''}" data-gest="${k}">${t} (${cnt(k)})</button>`).join('')}<span class="sp"></span><input id="gQ" placeholder="Buscar mandante, servicio, código…" value="${esc(GF.q)}" style="max-width:240px"></div>
     <div class="tw" style="max-height:68vh;overflow:auto"><table class="lic-tb"><thead><tr><th style="width:12%">Mandante</th><th style="width:24%">Servicio / proyecto</th><th style="width:14%">Responsable</th><th style="width:11%">Estado</th><th style="width:17%">Próximo hito</th><th style="width:11%">Fechas</th><th class="n" style="width:11%">Monto</th></tr></thead><tbody>
-    ${lista.map(l => `<tr data-lic="${l.id}" style="cursor:pointer"><td style="max-width:140px">${esc(l.mandante || '')}${l.codigo ? `<div class="small muted">N° ${esc(l.codigo)}</div>` : ''}</td><td style="min-width:180px;max-width:280px" title="${esc(l.proyecto || '')}">${esc((l.proyecto || '').slice(0, 55))}${(l.proyecto || '').length > 55 ? '…' : ''}${regLic(l) !== 'licitacion' ? ` <span class="chip">${esc((REGS.find(r => r[0] === regLic(l)) || [0, ''])[1])}</span>` : ''}</td>${respCel(l)}<td>${estLic(l.estado)}</td><td class="small">${chipAl(alertaLic(l, hoy)) || '<span class="muted">—</span>'}</td><td class="small" style="white-space:nowrap">${l.fecha_envio ? 'Envío ' + fd(l.fecha_envio) : l.fecha_oferta_nueva || l.fecha_limite_oferta ? 'Oferta ' + fd(l.fecha_oferta_nueva || l.fecha_limite_oferta) : '—'}${l.fecha_adjudicacion ? '<br>Adj. ' + fd(l.fecha_adjudicacion) : ''}</td><td class="n" style="white-space:nowrap">${l.estado === 'adjudicada' ? `<b>${clp(montoAdj(l))}</b><div class="small muted">adjudicado</div>` : +l.monto_oferta ? `${clp(l.monto_oferta)}<div class="small muted">oferta</div>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Sin procesos con este filtro.</td></tr>'}
+    ${lista.map(l => `<tr data-lic="${l.id}" style="cursor:pointer"><td style="max-width:140px">${esc(l.mandante || '')}${l.codigo ? `<div class="small muted">N° ${esc(l.codigo)}</div>` : ''}</td><td style="min-width:180px;max-width:280px" title="${esc(l.proyecto || '')}">${esc((l.proyecto || '').slice(0, 55))}${(l.proyecto || '').length > 55 ? '…' : ''}${regLic(l) !== 'licitacion' ? ` <span class="chip">${esc((REGS.find(r => r[0] === regLic(l)) || [0, ''])[1])}</span>` : ''}</td>${respCel(l)}<td>${estLic(l.estado)}</td><td class="small">${chipAl(alertaLic(l, hoy)) || '<span class="muted">—</span>'}</td><td class="small">${l.fecha_envio ? 'Envío ' + fd(l.fecha_envio) : l.fecha_oferta_nueva || l.fecha_limite_oferta ? 'Oferta ' + fd(l.fecha_oferta_nueva || l.fecha_limite_oferta) : '—'}${l.fecha_adjudicacion ? '<br>Adj. ' + fd(l.fecha_adjudicacion) : ''}</td><td class="n" style="white-space:nowrap">${l.estado === 'adjudicada' ? `<b>${clp(montoAdj(l))}</b><div class="small muted">adjudicado</div>` : +l.monto_oferta ? `${clp(l.monto_oferta)}<div class="small muted">oferta</div>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Sin procesos con este filtro.</td></tr>'}
     </tbody></table></div>
     <div class="small muted" style="margin-top:6px">Las cotizaciones de la app se registran aquí solas al marcarlas Enviada, Adjudicada o Perdida. Las licitaciones se agregan con "＋ Nueva". El mes de venta es el de la <b>fecha de adjudicación</b>. Esta información (sin costos) la ve don Nelson en su panel.</div>
   <details class="card" id="gResD" ${GF.resOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:600">📈 Resumen comercial (vendido, ofertas enviadas, tasa de adjudicación, mes a mes) <span class="small muted" style="font-weight:400">— pinche para ver u ocultar</span></summary>
@@ -2717,6 +2725,8 @@ function formLic(l, tipoNuevo) {
       <div class="f" style="margin-top:6px"><div><label>Respuestas del mandante</label><input type="date" id="lFs" value="${l.fecha_respuestas || ''}"></div><div class="row" style="align-items:flex-end">${ck('lSk', l.respuestas_recibidas, 'Respuestas recibidas')}</div></div>
       <div class="f" style="margin-top:6px"><div><label>Fecha de entrega de oferta</label><input type="date" id="lFl" value="${l.fecha_limite_oferta || ''}"></div><div><label>Nueva fecha de oferta (si el mandante la cambia)</label><input type="date" id="lFn" value="${l.fecha_oferta_nueva || ''}"></div></div>
     </fieldset>
+    ${D.hasTram ? `<fieldset id="lTra" style="margin-top:10px;border:1px solid #d6dee8;border-radius:8px;padding:8px 10px"><legend class="small" style="padding:0 4px"><b>Trámites posteriores a la oferta</b> <span class="muted">(aclaraciones técnicas, antecedentes, consultas del mandante)</span></legend>
+      <div id="lTrL"></div><button type="button" class="sm" id="lTrA" style="margin-top:6px">＋ Agregar trámite</button></fieldset>` : ''}
     <div class="f" style="margin-top:10px" id="lFinB">
       <div id="lCartaB">${ck('lCa', l.carta_excusa, 'Se envió carta de excusa (fundamento)')}</div>
       <div id="lPauB" class="row" style="gap:8px"><div><label>En pausa desde</label><input type="date" id="lFpa" value="${l.fecha_pausa || ''}"></div><div><label>Retomada el</label><input type="date" id="lFrt" value="${l.fecha_retoma || ''}"></div></div>
@@ -2733,6 +2743,19 @@ function formLic(l, tipoNuevo) {
   const visLic = () => { if (!D.hasHitos) return; const e = val('lEs'), rg = val('lRg');
     $('lCartaB').hidden = !['desistida', 'no_presentada'].includes(e); $('lPauB').hidden = e !== 'en_pausa' && !$('lFpa').value; $('lFinB').hidden = $('lCartaB').hidden && $('lPauB').hidden;
     $('lOpo').hidden = rg !== 'oportunidad' && !val('lCt') && !val('lOg'); $('lHit').hidden = rg === 'oportunidad' && !val('lFl') && !val('lFr'); };
+  if (D.hasTram && $('lTrL')) {
+    const filaT = (t = {}) => `<div class="row lTrF" style="gap:6px;flex-wrap:wrap;align-items:flex-end;padding:6px 0;border-bottom:1px dashed #e1e7ef">
+      <div style="flex:1 1 220px"><label class="small">Qué piden</label><input class="tT" value="${esc(t.t || '')}" placeholder="Ej. Aclarar aspectos técnicos de la oferta"></div>
+      <div><label class="small">Fecha límite</label><input type="date" class="tF" value="${t.f || ''}"></div>
+      <div style="width:125px"><label class="small">Hora</label><input type="time" class="tH" value="${t.h || ''}"></div>
+      <div><label class="small">Por dónde</label><select class="tC">${Object.entries(TCANAL).map(([k, v]) => `<option value="${k}" ${t.canal === k ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div>
+      <label class="row small" style="margin:0 0 8px;gap:4px;white-space:nowrap"><input type="checkbox" class="tK" ${t.ok ? 'checked' : ''} style="width:auto"> Respondido</label>
+      <button type="button" class="sm tX" title="Quitar" style="margin-bottom:4px">✕</button></div>`;
+    const pinta = arr => { $('lTrL').innerHTML = arr.map(filaT).join('') || '<div class="small muted">Sin trámites. Si el mandante pide aclaraciones después de enviada la oferta, agréguelas aquí con su plazo.</div>';
+      $('lTrL').querySelectorAll('.tX').forEach((b, i) => b.onclick = () => { const a = leeT(); a.splice(i, 1); pinta(a); }); };
+    pinta(Array.isArray(l.tramites) ? l.tramites : []);
+    $('lTrA').onclick = () => { const a = leeT(); a.push({canal: 'ariba'}); pinta(a); };
+  }
   if (D.hasHitos) { visLic(); $('lRg').onchange = visLic; const r0 = respDe(unegLic(l));
     $('lUg').onchange = () => { const r = respDe(val('lUg')); if (!val('lRe') || UNEG.some(u => u[2] === val('lRe'))) $('lRe').value = r; }; }
   $('lCan').onclick = closeModal;
@@ -2750,6 +2773,7 @@ function formLic(l, tipoNuevo) {
         fecha_respuestas: val('lFs') || null, respuestas_recibidas: ch('lSk'), fecha_limite_oferta: val('lFl') || null, fecha_oferta_nueva: val('lFn') || null,
         carta_excusa: ch('lCa'), fecha_pausa: val('lFpa') || null, fecha_retoma: val('lFrt') || null,
         contacto: val('lCt') || null, origen_negocio: val('lOg') || null, unidades_involucradas: UNEG.map(u => u[0]).filter(k => ch('lUi_' + k)).join(',') || null, puede_licitar: ch('lPl')});
+      if (D.hasTram && $('lTrL')) { o.tramites = leeT().filter(t => t.t || t.f); if (o.tramites.some(t => !t.f) && !confirm('Hay un trámite sin fecha límite (no generará alerta). ¿Guardar igual?')) return; }
       if (o.estado === 'en_pausa' && !o.fecha_pausa) o.fecha_pausa = todayISO();
       if (['desistida', 'no_presentada'].includes(o.estado) && !o.motivo && !confirm('No escribió el motivo del desistimiento / oferta no presentada. ¿Guardar igual?')) return;
       if (o.fecha_oferta_nueva && o.fecha_limite_oferta && o.fecha_oferta_nueva < o.fecha_limite_oferta && !confirm('La nueva fecha de oferta es anterior a la original. ¿Está bien?')) return; }

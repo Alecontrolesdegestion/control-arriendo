@@ -31,6 +31,12 @@
   .gsel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}.gtab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--navy)}.gtab:hover{background:#eaf3fc}.gtab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
   .gsel select{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit}
   [hidden]{display:none !important}
+  .meta-box{margin-top:12px;padding:12px 14px;border:1px solid #d6e2f0;border-radius:12px;background:linear-gradient(180deg,#f7fbff,#fff)}
+  .meta-bar{position:relative;height:26px;border-radius:13px;background:#e8eef5;margin-top:8px}
+  .meta-fill{height:100%;width:var(--w);border-radius:13px;animation:metaUp 1.6s ease-out;box-shadow:inset 0 -3px 0 rgba(0,0,0,.08)}
+  @keyframes metaUp{from{width:0}}
+  .meta-tick{position:absolute;top:0;bottom:0;border-left:2px dashed rgba(255,255,255,.95)}.meta-tick i{position:absolute;top:28px;left:-12px;font-size:10px;color:#667;font-style:normal}
+  .meta-flag{position:absolute;right:-8px;top:-16px;font-size:20px}
   .kpi.main .rs-sub{color:rgba(255,255,255,.85)}.kpi.main .rs-sub b{color:#fff}.rs-logo{height:28px;max-width:110px;object-fit:contain;display:block;margin-bottom:2px}
   .sectit{font-size:15px;color:var(--navy);margin:22px 0 10px;padding-bottom:4px;border-bottom:2px solid var(--line)}
   .rs-k{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.rs-k .kpi{cursor:pointer}.rs-k .kpi .val{font-size:24px}.rs-sub{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:4px}
@@ -802,6 +808,28 @@ function equiposRes() {
     return {x, tr, ini, fin, activo, total, serv: !!x.serv, nom: x.pat || String(x.eq).split(' ')[0], estFin: tr.length ? tr[tr.length - 1].est : false};
   }).filter(E => E.tr.length);
 }
+const META_MES = 300000000;   // meta de gerencia: venta mensual de la maquinaria (arriendos + servicios con máquinas, por licitación o arriendo directo)
+function metaHTML(EQ, ym, ymHoy) {
+  const vm = m => EQ.reduce((t, E) => t + ventaMes(E, m), 0), v = vm(ym), pct = v / META_MES * 100, falta = Math.max(0, META_MES - v);
+  const col = q => q >= 100 ? '#1e8e3e' : q >= 75 ? '#7cb342' : q >= 50 ? '#f9a825' : q >= 25 ? '#fb8c00' : '#e53935';
+  const est = ym < ymHoy ? 'cerrado' : ym === ymHoy ? 'en curso' : 'proyectado';
+  const msg = pct >= 100 ? '🏆 ¡Meta cumplida!' + (pct > 100.5 ? ` Se superó en ${clp(v - META_MES)}.` : '') : pct >= 75 ? '💪 Muy cerca: falta poco.' : pct >= 50 ? '📈 Pasamos la mitad del camino.' : pct >= 25 ? '🚜 Avanzando.' : '⛏️ Partiendo: hay espacio para más equipos en faena.';
+  const ms = []; for (let k = -5; k <= 2; k++) ms.push(mesSum(ymHoy, k));
+  const vals = ms.map(vm), mx = Math.max(META_MES * 1.15, ...vals), H = 120, W = 44, G = 14, x0 = 8, yM = H - META_MES / mx * H, AW = x0 * 2 + ms.length * (W + G);
+  const svg = `<svg viewBox="0 0 ${AW} ${H + 30}" style="width:100%;max-width:560px;height:auto" role="img" aria-label="Venta por mes contra la meta">
+    ${ms.map((m, i) => { const h = Math.max(2, vals[i] / mx * H), x = x0 + i * (W + G), q = vals[i] / META_MES * 100, fut = m > ymHoy;
+      return `<g><rect x="${x}" y="${H - h}" width="${W}" height="${h}" rx="5" fill="${col(q)}" opacity="${fut ? .45 : m === ym ? 1 : .8}" ${m === ym ? 'stroke="#0b2f5b" stroke-width="2"' : ''}><title>${mesTxt(m)}: ${clp(vals[i])} (${Math.round(q)}% de la meta)${fut ? ' · proyectado' : ''}</title></rect>
+        <text x="${x + W / 2}" y="${H - h - 4}" text-anchor="middle" font-size="10" fill="#334">${Math.round(q)}%</text>
+        <text x="${x + W / 2}" y="${H + 14}" text-anchor="middle" font-size="10" fill="#556" font-weight="${m === ymHoy ? 700 : 400}">${mesCorto(m)}</text>${fut ? `<text x="${x + W / 2}" y="${H + 26}" text-anchor="middle" font-size="9" fill="#889">proy.</text>` : ''}</g>`; }).join('')}
+    <line x1="0" x2="${AW}" y1="${yM}" y2="${yM}" stroke="#0b2f5b" stroke-dasharray="5 4" stroke-width="1.5"/><text x="4" y="${yM - 4}" font-size="10" fill="#0b2f5b" font-weight="700">Meta ${clp(META_MES)}</text></svg>`;
+  return `<div class="meta-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+      <div><b style="font-size:15px;color:var(--navy)">🎯 Meta mensual de la maquinaria: ${clp(META_MES)}</b><div class="cap">${esc(mesTxt(ym))} (${est}) · arriendos y servicios con máquinas, por licitación o arriendo directo.</div></div>
+      <div style="text-align:right"><div style="font-size:26px;font-weight:800;color:${col(pct)}">${Math.round(pct)}%</div><div class="cap">${clp(v)} de ${clp(META_MES)}</div></div></div>
+    <div class="meta-bar" title="${Math.round(pct)}% de la meta"><div class="meta-fill" style="--w:${Math.min(100, pct).toFixed(1)}%;background:${col(pct)}"></div>
+      ${[25, 50, 75].map(q => `<span class="meta-tick" style="left:${q}%"><i>${q}%</i></span>`).join('')}<span class="meta-flag">🏁</span></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:18px"><span style="font-weight:600">${msg}</span><span class="cap">${falta ? `Faltan <b>${clp(falta)}</b> para la meta${est === 'en curso' ? ' este mes' : ''}.` : ''}</span></div>
+    <div style="margin-top:8px">${svg}</div><div class="cap">Últimos 6 meses y proyección de los 2 siguientes. Verde = meta cumplida. Pase el cursor sobre una barra para ver el monto.</div></div>`;
+}
 function renderResumen() {
   const box = $('resumen'); if (!box) return;
   if (!(LIVE && PERG)) { box.hidden = true; return; }
@@ -840,6 +868,7 @@ function renderResumen() {
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
       <div class="cap">Venta de cada arriendo repartida en los meses de su período (montos netos). Mes ${fin}. La desmovilización se cuenta al terminar el servicio.</div></div>
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
+    ${metaHTML(EQ, ym, ymHoy)}
     <div class="tblwrap" style="margin-top:10px"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
       </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>
@@ -944,32 +973,37 @@ function pHitos(l) {
   add('reu', 'Reunión telemática', l.fReu, l.reuOk, l.reuExc); add('vis', 'Visita a terreno', l.fVis, l.visOk, l.visExc);
   add('pre', 'Ronda de preguntas', l.fPre, l.preOk); add('res', 'Respuestas del mandante', l.fResp, l.respOk);
   add('ofe', 'Entrega de oferta' + (l.fNueva ? ' (nueva fecha)' : ''), l.fNueva || l.fLim, !!l.fEnv || ['enviada', 'en_pausa', 'adjudicada', 'no_adjudicada'].includes(l.est));
-  return H;
+  return H.concat(pTram(l));
 }
+const PCANAL = {ariba: 'Ariba', correo: 'correo', portal: 'portal del mandante', otro: 'otro medio'};
+const pTram = l => (Array.isArray(l.tram) ? l.tram : []).filter(t => t && t.f).map(t => ({k: 'tra', t: (t.t || 'Trámite') + (t.canal ? ' vía ' + (PCANAL[t.canal] || t.canal) : ''), f: String(t.f).slice(0, 10), h: t.h || '', ok: !!t.ok, exc: false}));
 function pAlerta(l, hoy) {
   if (l.est === 'en_pausa') return {n: 'p', t: '⏸ En pausa' + (l.fPausa ? ` desde ${pF(l.fPausa)} · ${pDias(String(l.fPausa).slice(0, 10), hoy)} días de desfase` : '')};
-  if (!['en_estudio', 'en_aprobacion'].includes(l.est)) return {n: '', t: ''};
-  const H = pHitos(l).filter(h => !h.ok).sort((a, b) => a.f.localeCompare(b.f)); if (!H.length) return {n: '', t: 'Sin hitos con fecha'};
-  const v = H.find(h => h.f < hoy && h.k !== 'res'); if (v) return {n: 'r', t: `⚠ ${v.t} vencida (${pF(v.f)})${v.exc ? ' · EXCLUYENTE' : ''}`};
+  const enC = ['en_estudio', 'en_aprobacion'].includes(l.est);
+  if (!enC && ['desistida', 'no_presentada', 'descartada'].includes(l.est)) return {n: '', t: ''};
+  const H = (enC ? pHitos(l) : pTram(l)).filter(h => !h.ok).sort((a, b) => (a.f + a.h).localeCompare(b.f + b.h)); if (!H.length) return {n: '', t: enC ? 'Sin hitos con fecha' : ''};
+  const v = H.find(h => h.f < hoy && h.k !== 'res'); if (v) return {n: 'r', t: `⚠ ${v.t} vencida (${pF(v.f)}${v.h ? ' ' + v.h + ' h' : ''})${v.exc ? ' · EXCLUYENTE' : ''}`};
   const h = H.find(x => x.f >= hoy) || H[0], d = pDias(hoy, h.f); if (h.f < hoy) return {n: 'a', t: `${h.t} pendiente desde ${pF(h.f)}`};
-  return {n: d <= 2 ? 'r' : d <= 5 ? 'a' : 'v', t: `${h.t}: ${d === 0 ? 'HOY' : d === 1 ? 'mañana' : 'en ' + d + ' días'} (${pF(h.f)})${h.exc ? ' · excluyente' : ''}`};
+  return {n: d <= 2 ? 'r' : d <= 5 ? 'a' : 'v', t: `${h.t}: ${d === 0 ? 'HOY' : d === 1 ? 'mañana' : 'en ' + d + ' días'} (${pF(h.f)}${h.h ? ' ' + h.h + ' h' : ''})${h.exc ? ' · excluyente' : ''}`};
 }
 const pChip = a => a && a.t ? `<span class="chip" style="background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', p: '#eceff1'}[a.n] || '#f2f4f7'};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', p: '#455a64'}[a.n] || '#556'};white-space:normal">${esc(a.t)}</span>` : '';
 const pMand = l => (l.logo ? `<img src="${l.logo}" alt="" style="height:22px;max-width:90px;object-fit:contain;display:block">` : '') + esc(l.mand || '');
 function procesosHTML(hoy) {
   if (!GEST.some(l => 'uneg' in l)) return '';
-  const act = GEST.filter(l => ['en_estudio', 'en_aprobacion'].includes(l.est) && l.reg !== 'oportunidad' && (!GUN || l.uneg === GUN));
+  const tPend = l => !['en_estudio', 'en_aprobacion', 'desistida', 'no_presentada', 'descartada'].includes(l.est) && pTram(l).some(t => !t.ok);
+  const act = GEST.filter(l => (['en_estudio', 'en_aprobacion'].includes(l.est) || tPend(l)) && l.reg !== 'oportunidad' && (!GUN || l.uneg === GUN));
   const opo = GEST.filter(l => l.reg === 'oportunidad' && !['desistida', 'descartada', 'no_presentada', 'adjudicada', 'no_adjudicada'].includes(l.est) && (!GUN || l.uneg === GUN));
   const orden = {r: 0, a: 1, v: 2, '': 3};
   const filas = act.map(l => ({l, a: pAlerta(l, hoy)})).sort((x, y) => orden[x.a.n] - orden[y.a.n] || String(x.l.fNueva || x.l.fLim || '9').localeCompare(String(y.l.fNueva || y.l.fLim || '9')));
   const nR = filas.filter(f => f.a.n === 'r').length, nA = filas.filter(f => f.a.n === 'a').length;
   const cnt = k => GEST.filter(l => ['en_estudio', 'en_aprobacion'].includes(l.est) && l.reg !== 'oportunidad' && l.uneg === k).length;
   return `<h3 style="margin:16px 0 6px">🔔 Licitaciones en curso: hitos y plazos</h3>
-    <div class="cap">Procesos en estudio o en aprobación. ${nR ? `<b style="color:#b71c1c">${nR} urgente(s) o vencido(s)</b> · ` : ''}${nA ? `<b style="color:#8a5300">${nA} con poco plazo</b> · ` : ''}Pinche un proceso para ver todos sus hitos.</div>
+    <div class="cap">Procesos en estudio o en aprobación, y ofertas enviadas con trámites pendientes (aclaraciones). ${nR ? `<b style="color:#b71c1c">${nR} urgente(s) o vencido(s)</b> · ` : ''}${nA ? `<b style="color:#8a5300">${nA} con poco plazo</b> · ` : ''}Pinche un proceso para ver todos sus hitos.</div>
     <div class="gsel noprint" style="margin:6px 0 8px">Unidad: <button type="button" class="gtab ${GUN ? '' : 'on'}" data-gun="">Todas</button>${Object.entries(PUNEG).map(([k, t]) => `<button type="button" class="gtab ${GUN === k ? 'on' : ''}" data-gun="${k}">${t} (${cnt(k)})</button>`).join('')}</div>
-    ${filas.length ? `<div class="tblwrap"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Unidad · responsable</th><th>Estado</th><th>Próximo hito</th><th>Entrega oferta</th></tr></thead><tbody>
-      ${filas.map(({l, a}) => `<tr data-proc="${esc(l.id)}" style="cursor:pointer"><td>${pMand(l)}</td><td>${esc(String(l.proy || '').slice(0, 80))}${l.cod ? `<div class="cap">${esc(l.cod)}</div>` : ''}</td><td>${esc(PUNEG[l.uneg] || '')}<div class="cap">${esc(l.resp || PRESP[l.uneg] || '')}</div></td><td>${esc(G_EST[l.est] || l.est)}</td><td>${pChip(a)}</td><td>${pF(l.fNueva || l.fLim)}${l.fNueva ? `<div class="cap">original ${pF(l.fLim)}</div>` : ''}</td></tr>`).join('')}
+    ${filas.length ? `<div class="tblwrap"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Responsable · unidad</th><th>Estado</th><th>Próximo hito</th><th>Entrega oferta</th></tr></thead><tbody>
+      ${filas.map(({l, a}) => `<tr data-proc="${esc(l.id)}" style="cursor:pointer"><td>${pMand(l)}</td><td>${esc(String(l.proy || '').slice(0, 80))}${l.cod ? `<div class="cap">${esc(l.cod)}</div>` : ''}</td><td><b style="color:var(--navy)">${esc(l.resp || PRESP[l.uneg] || '')}</b><div class="cap">${esc(PUNEG[l.uneg] || '')}</div></td><td>${esc(G_EST[l.est] || l.est)}</td><td>${pChip(a)}</td><td>${pF(l.fNueva || l.fLim)}${l.fNueva ? `<div class="cap">original ${pF(l.fLim)}</div>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="none">No hay licitaciones en curso' + (GUN ? ' en esta unidad' : '') + '.</div>'}
+    ${!opo.length ? `<div class="cap" style="margin-top:12px">💡 <b>Oportunidades de negocio (0)</b> — aún no hay oportunidades registradas${GUN ? ' en esta unidad' : ''}. Se agregan en la app con "＋ Oportunidad".</div>` : ''}
     ${opo.length ? `<details style="margin-top:12px" ${window.G_OPO_OPEN ? 'open' : ''} id="gOpo"><summary style="cursor:pointer;font-weight:600;color:var(--navy)">💡 Oportunidades de negocio (${opo.length}) <span class="cap" style="font-weight:400">— pinche para ver u ocultar</span></summary>
       <div class="tblwrap" style="margin-top:6px"><table><thead><tr><th>Mandante</th><th>Oportunidad</th><th>Con quién</th><th>Cómo llegó</th><th>Unidades</th><th>¿Licitación?</th></tr></thead><tbody>
       ${opo.map(l => `<tr data-proc="${esc(l.id)}" style="cursor:pointer"><td>${pMand(l)}</td><td>${esc(String(l.proy || '').slice(0, 80))}</td><td>${esc(l.contacto || '—')}</td><td>${l.origenN === 'gestion_comercial' ? 'Gestión comercial' : l.origenN === 'otro' ? 'Otro medio' : '—'}</td><td class="cap">${esc(String(l.unids || l.uneg || '').split(',').filter(Boolean).map(k => PUNEG[k] || k).join(', '))}</td><td>${l.puedeLic ? 'Sí, puede' : '—'}</td></tr>`).join('')}
@@ -991,6 +1025,7 @@ function detalleProceso(id) {
       ${fila('Respuestas del mandante', l.fResp, '', l.respOk)}
       ${fila('Entrega de oferta', l.fNueva || l.fLim, l.fNueva ? `Nueva fecha (original ${pF(l.fLim)})` : '', !!l.fEnv)}
       ${l.fEnv ? fila('Oferta enviada', l.fEnv, l.oferta ? clp(+l.oferta) : '', true) : ''}
+      ${pTram(l).map(t => fila(esc(t.t), t.f, t.h ? 'Hasta las ' + esc(t.h) + ' h' : '', t.ok)).join('')}
     </tbody></table></div>
     ${l.est === 'en_pausa' ? `<p class="cap">En pausa${l.fPausa ? ' desde ' + pF(l.fPausa) : ''}${l.fRetoma ? ' · retomada el ' + pF(l.fRetoma) : ''}.</p>` : ''}
     ${['desistida', 'no_presentada', 'no_adjudicada', 'descartada'].includes(l.est) ? `<p class="cap">Motivo: <b>${esc(l.motivo || 'sin registrar')}</b>${['desistida', 'no_presentada'].includes(l.est) ? ' · Carta de excusa: ' + (l.carta ? 'enviada' : 'no') : ''}</p>` : ''}
