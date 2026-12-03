@@ -3318,7 +3318,7 @@ function formTaller(t) {
       <div><label>Mandante / faena asignada</label><input id="tMa" list="dlMa" value="${esc(t.mandante || '')}"></div>
       <div><label>Fecha entrada a taller</label><input type="date" id="tFe" value="${t.f_entrada || ''}"></div>
       <div><label>Fecha compromiso (jefe de taller)</label><input type="date" id="tFc" value="${t.f_compromiso || ''}"></div>
-      <div><label>Fecha real de salida</label><input type="date" id="tFs" value="${t.f_salida || ''}"></div>
+      <div><label>Fecha real de salida <span class="muted">(solo cuando ya salió)</span></label><input type="date" id="tFs" value="${t.f_salida || ''}" max="${todayISO()}"></div>
       <div style="grid-column:1/-1"><label>Motivo de la mantención / falla</label><input id="tMv" value="${esc(t.motivo || '')}" placeholder="Ej. Mantención 250 h, cambio de orugas, falla hidráulica"></div>
       <div style="grid-column:1/-1"><label>Al salir de taller va a…</label><input id="tDe" list="dlDe" value="${esc(t.destino || '')}" placeholder="Ej. Vuelve a FG COVER (Fenix Gold)"></div>
       <div style="grid-column:1/-1"><label>Notas</label><input id="tNo" value="${esc(t.notas || '')}"></div>
@@ -3334,6 +3334,9 @@ function formTaller(t) {
     const o = {estado: val('tEs'), ubicacion: val('tUb') || null, mandante: val('tMa') || null, f_entrada: val('tFe') || null, f_compromiso: val('tFc') || null, f_salida: val('tFs') || null, motivo: val('tMv') || null, destino: val('tDe') || null, notas: val('tNo') || null};
     if (o.estado === 'taller' && !o.f_entrada) o.f_entrada = todayISO();
     if (o.f_salida && o.f_entrada && o.f_salida < o.f_entrada) return alert('La fecha de salida es anterior a la de entrada.');
+    if (o.f_salida && o.f_salida > todayISO()) return alert('La fecha real de salida no puede ser futura.\n\nSi el equipo todavía no sale, deje vacía la "Fecha real de salida" y ponga la fecha esperada en "Fecha compromiso".');
+    if (o.f_salida && o.estado === 'taller') o.estado = /vuelve a/i.test(o.destino || '') ? 'en_uso' : 'disponible';
+    if (!o.f_salida && o.estado === 'taller' && t.f_salida) o.f_salida = null;
     if (nuevo) { Object.assign(o, {cod: val('tCo') || null, patente: val('tPa') || null, tipo: val('tTp') || null, modelo: val('tMo') || null, anio: num(val('tAn')) || null}); o.clave = (o.cod || o.patente || '').trim().toUpperCase();
       if (!o.clave) return alert('Escriba el código o la patente.'); if (L.some(x => x.clave === o.clave)) return alert('Ya existe un equipo con ese código.'); }
     guardarTaller(() => nuevo ? ins('taller_equipos', o) : upd('taller_equipos', t.id, o), nuevo ? 'Equipo agregado' : 'Equipo actualizado');
