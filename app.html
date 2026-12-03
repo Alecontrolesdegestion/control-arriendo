@@ -168,6 +168,7 @@ a.btn{display:inline-block}
     <a href="#cotizar" data-v="cotizar">📝 Cotizar</a>
     <a href="#gestion" data-v="gestion">📊 Gestión</a>
     <a href="#ubicacion" data-v="ubicacion" title="Ubicación de maquinaria en arriendo">📍 Ubicación</a>
+    <a href="#taller" data-v="taller" title="Taller y estado de equipos (don Juan Martínez)">🔧 Taller</a>
     <a href="#arriendos" data-v="arriendos">🚜 Arriendos</a>
     <a href="#flota" data-v="flota">🏗️ Flota</a>
     <a href="#catalogo" data-v="catalogo">💲 Catálogo</a>
@@ -267,6 +268,7 @@ async function loadAll() {
   D.hasLinea = (D.licitaciones || []).some(l => 'linea' in l);
   D.hasHitos = (D.licitaciones || []).some(l => 'fecha_limite_oferta' in l);
   D.hasTram = (D.licitaciones || []).some(l => 'tramites' in l);
+  await loadTaller();
   setTimeout(guardarUbic, 1500);
   if (!('mantencion_250' in D.P)) { const row = {clave: 'mantencion_250', valor: 1500000, descripcion: 'Valor por mantención de 250 h cobrada al mandante (traslado ida y vuelta de personal y vehículo). No aplica a mandantes con mantención incluida (Fenix).'};
     api('parametros', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify([row])}).then(() => { D.parametros.push(row); D.P.mantencion_250 = row.valor; }).catch(() => {}); }
@@ -410,8 +412,12 @@ async function go() {
     if (h.startsWith('cd-')) return docCot(h.slice(3));
     if (h.startsWith('cp-')) return docCompleto(h.slice(3));
     if (h.startsWith('c-')) return vCot(h.slice(2));
-    ({inicio: vInicio, cotizar: vCotizaciones, gestion: vGestion, ubicacion: vUbicacion, proyeccion: vProyeccion, arriendos: vArriendos, flota: vFlota, catalogo: vCatalogo, mandantes: vMandantes}[h] || vInicio)();
+    if (TALLER_ONLY) { if (h !== 'taller') { location.hash = 'taller'; return; } return vTaller(); }
+    ({taller: vTaller, inicio: vInicio, cotizar: vCotizaciones, gestion: vGestion, ubicacion: vUbicacion, proyeccion: vProyeccion, arriendos: vArriendos, flota: vFlota, catalogo: vCatalogo, mandantes: vMandantes}[h] || vInicio)();
   } catch (e) { v.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  try { const nT = (D.taller || []).filter(t => ['taller', 'fuera_servicio'].includes(t.estado) && !t.f_salida && alertaTaller(t).n === 'r').length, aT = document.querySelector('#nav a[data-v="taller"]');
+    if (aT) aT.innerHTML = '🔧 Taller' + (nT ? `<span class="cnt">${nT}</span>` : ''); } catch (e) {}
+  if (TALLER_ONLY) return;
   const n = alertas().filter(x => x.lv === 'red' || x.lv === 'orange').length;
   $('ncnt').hidden = !n; $('ncnt').textContent = n;
 }
@@ -2869,7 +2875,7 @@ function markCalc() {
 }
 function resCalc() { let r = null; CALC.forEach(x => { if (r == null) { r = x.op === '−' ? -x.v : x.v; return; } r = x.op === '+' ? r + x.v : x.op === '−' ? r - x.v : x.op === '×' ? r * x.v : x.v ? r / x.v : r; }); return r || 0; }
 function drawCalc() {
-  const box = $('calc'); box.hidden = false; box.classList.toggle('mini', !CALC.size && !calcModo && !calcOpen);
+  const box = $('calc'); if (TALLER_ONLY) { box.hidden = true; return; } box.hidden = false; box.classList.toggle('mini', !CALC.size && !calcModo && !calcOpen);
   const fmt = v => Math.abs(v) >= 1000 ? clp(v) : nf(v, Math.abs(v) < 10 ? 2 : 1);
   if (!CALC.size && !calcModo && !calcOpen) { box.innerHTML = `<div class="ch" id="cTg" style="border-radius:13px">🧮 <b style="flex:1">Calculadora</b></div>`; $('cTg').onclick = () => { calcOpen = true; drawCalc(); }; return; }
   if (!CALC.size && !calcModo) calcOpen = calcOpen;
@@ -2908,7 +2914,7 @@ new MutationObserver(() => { clearTimeout(markCalc.t); markCalc.t = setTimeout(m
 /* ===== MAPA DE MAQUINARIA EN ARRIENDO (mismo bloque en app.html e index.html) ===== */
 const MQ_FAM = [['martillo', /martillo|accesorio|ripper|placa compactadora|chancador/], ['aljibe', /aljibe|cisterna|estanque/], ['retro', /retro|backhoe/], ['excavadora', /excavadora|excavator/],
   ['bulldozer', /bulldozer|dozer|tractor (de )?oruga/], ['motoniveladora', /motoniveladora|niveladora|grader/], ['cargador', /cargador|minicargador|bobcat/],
-  ['rodillo', /rodillo|compactador/], ['grua', /gr[uú]a|pluma|camión pluma/], ['camioneta', /camioneta|4x4|pick ?up|mini ?bus|porter|furg/], ['camion', /cami[oó]n|tolva|tracto|rampla|cama baja/]];
+  ['rodillo', /rodillo|compactador/], ['grua', /gr[uú]a|pluma|camión pluma/], ['camioneta', /camioneta|4x4|pick ?up|mini ?bus|porter|furg/], ['camion', /cami[oó]n|tolva|tracto|rampla|cama baja|semi ?r?remolque/], ['generador', /generador|compresor|motosoldadora|soldadora/]];
 const mqFam = t => { t = (t || '').toLowerCase(); const f = MQ_FAM.find(([, r]) => r.test(t)); return f ? f[0] : 'generico'; };
 const MQ_NOM = {excavadora: 'Excavadora', bulldozer: 'Bulldozer', retro: 'Retroexcavadora', motoniveladora: 'Motoniveladora', cargador: 'Cargador', rodillo: 'Rodillo', aljibe: 'Camión aljibe', camion: 'Camión', camioneta: 'Camioneta', grua: 'Camión pluma', martillo: 'Accesorio', generico: 'Equipo'};
 function mqSvg(f) {
@@ -2927,6 +2933,7 @@ function mqSvg(f) {
     camioneta: `<path d="M4 22 H24 L30 13 H44 L50 22 H60 V31 H4Z" fill="#e8edf3" stroke="${D}" stroke-width="1.5"/><path d="M32 15 H43 L47 22 H29Z" fill="${G}"/>${W(16, 32, 5)}${W(49, 32, 5)}`,
     grua: `<g class="mq-arm"><path d="M20 16 L54 3 L55 6 L22 20Z" fill="${Y}"/><path d="M54 5 V20" stroke="${D}" stroke-width="1.2"/><rect x="52" y="19" width="4" height="4" fill="${D}"/></g><rect x="4" y="20" width="38" height="9" fill="#cfd8e3"/>${cab(44, 13, 16, 17)}<rect x="2" y="29" width="58" height="3" fill="${D}"/>${W(12, 34, 5)}${W(23, 34, 5)}${W(52, 34, 5)}`,
     martillo: `<g class="mq-arm"><path d="M4 33 L30 9 L35 12 L11 36Z" fill="${Y}"/><rect x="31" y="8" width="11" height="20" rx="2" fill="${D}" transform="rotate(-18 36 18)"/><path d="M38 27 L43 26 L42 37Z" fill="#8a96a3"/></g>`,
+    generador: `${W(14, 33, 4)}${W(48, 33, 4)}<rect x="6" y="12" width="50" height="19" rx="3" fill="${Y}"/><rect x="10" y="16" width="22" height="11" rx="1" fill="${D}" opacity=".85"/><path d="M44 14 L38 23 H43 L40 30 L48 20 H43 L46 14Z" fill="${D}"/>`,
     generico: `${W(14, 32, 5)}${W(48, 32, 5)}<rect x="6" y="14" width="50" height="16" rx="3" fill="${Y}"/>${cab(36, 6, 14, 10)}<text x="20" y="26" font-size="10" font-weight="700" fill="${D}">⚙</text>`};
   return `<svg viewBox="0 0 64 40" width="56" height="35" aria-hidden="true">${p[f] || p.generico}</svg>`;
 }
@@ -3218,6 +3225,120 @@ function subirLogoMand(m, despues) {
   inp.click();
 }
 
+/* ---------------- Taller y estado de equipos (lo llena don Juan Martínez · planificacion@terracop.cl) ---------------- */
+let TALLER_ONLY = false;
+const TEST = {disponible: ['🟢', 'Disponible', '#1e8e3e'], en_uso: ['🔵', 'En operación', '#0b5cad'], taller: ['🟡', 'En taller / mantención', '#b26a00'], fuera_servicio: ['🔴', 'Fuera de servicio', '#b3261e']};
+const TF = {est: '', q: '', tipo: ''};
+async function loadTaller() { try { D.taller = await api('taller_equipos?select=*&order=item.asc.nullslast,clave.asc') || []; D.sinTaller = false; } catch (e) { if (e.message === 'SESSION') throw e; D.taller = []; D.sinTaller = true; } }
+const fLoc = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const tDias = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
+function alertaTaller(t, hoy) {   // misma lógica que la columna "Cumplimiento / Alerta" del Excel de don Juan
+  hoy = hoy || todayISO();
+  const taller = t.estado === 'taller' || (t.estado === 'fuera_servicio' && t.f_entrada && !t.f_salida);
+  if (t.estado === 'disponible') return {n: 'v', txt: /vi[ñn]ita|base/i.test(t.ubicacion || '') || !t.ubicacion ? 'Disponible en base central · buscarle arriendo' : 'Disponible · ' + t.ubicacion};
+  if (t.estado === 'en_uso') return {n: 'b', txt: 'En operación' + (t.mandante ? ': ' + t.mandante : '')};
+  if (!taller) return {n: 'r', txt: 'No operativo crítico'};
+  if (t.f_salida) return {n: 'v', txt: 'Salió de taller el ' + fd(t.f_salida)};
+  const dt = t.f_entrada ? ` · ${tDias(t.f_entrada, hoy)} d en taller` : '';
+  if (!t.f_compromiso) return {n: 'r', txt: 'Falta fecha compromiso del jefe de taller' + dt};
+  const d = tDias(hoy, t.f_compromiso);
+  if (d < 0) return {n: 'r', txt: `Atrasado ${-d} d (compromiso ${fd(t.f_compromiso)})` + dt};
+  if (d <= 2) return {n: 'a', txt: `Por salir: ${d === 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' d'} (${fd(t.f_compromiso)})` + dt};
+  return {n: 'a', txt: `En mantención según programa · sale ${fd(t.f_compromiso)} (${d} d)` + dt};
+}
+const tChip = a => `<span class="chip" style="white-space:normal;background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', b: '#e3eefb'}[a.n]};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', b: '#0b4f9c'}[a.n]}">${esc(a.txt)}</span>`;
+const tEst = e => { const x = TEST[e] || ['', e, '#666']; return `<span class="chip" style="background:${x[2]}1a;color:${x[2]};border:1px solid ${x[2]}55;white-space:nowrap">${x[0]} ${x[1]}</span>`; };
+const tAtrasado = t => { const a = alertaTaller(t); return a.n === 'r' && (t.estado === 'taller' || t.estado === 'fuera_servicio'); };
+function tLogo(nombre) {   // logo del mandante (Mandantes de la app) a partir del texto "FG COVER (Fenix Gold)", "ALERCE…"
+  if (!nombre || !D.mandantes) return '';
+  const n = nombre.toLowerCase(), m = D.mandantes.find(x => x.logo && (x.nombre || '').toLowerCase().split(/[\s,.()&-]+/).filter(w => w.length >= 4 && !['minera', 'compañía', 'compania', 'servicios', 'ingeniería', 'ingenieria', 'construcción', 'construccion', 'sociedad', 'limitada'].includes(w)).some(w => n.includes(w)));
+  return m ? `<img src="${m.logo}" alt="" style="height:18px;max-width:70px;object-fit:contain;vertical-align:middle;margin-right:4px">` : '';
+}
+const tConFlota = t => { if (t.anio || !D.flota) return t; const f = D.flota.find(x => (x.codigo && t.cod && x.codigo.toUpperCase() === t.cod.toUpperCase()) || (x.patente && t.patente && x.patente.toUpperCase() === t.patente.toUpperCase())); return f && f.anio ? {...t, anio: f.anio} : t; };
+function tCruce(L) {   // diferencias entre lo que dice el taller y los arriendos vigentes de la app (solo administrador)
+  if (TALLER_ONLY || !D.arriendos) return [];
+  const out = [], kw = s => String(s || '').toLowerCase().split(/[\s,.()&-]+/).filter(w => w.length >= 4 && !['minera', 'compañía', 'servicios', 'ingeniería', 'construcción', 'base', 'central'].includes(w));
+  D.arriendos.filter(a => ['palabra', 'con_oc'].includes(a.estado) && !esPruebaArr(a)).forEach(a => {
+    const f = a.flota_id ? byId('flota', a.flota_id) : null, pat = ((f && f.patente) || (String(a.descripcion || '').match(/\(([A-Z]{4}-?\d{2})\)/) || [])[1] || '').toUpperCase(); if (!pat) return;
+    const t = L.find(x => (x.patente || '').toUpperCase() === pat || (f && f.codigo && (x.cod || '').toUpperCase() === f.codigo.toUpperCase())); if (!t) return;
+    const man = mandante(a).nombre || '', mismo = kw(man).some(w => String(t.mandante || '').toLowerCase().includes(w));
+    if (t.estado !== 'en_uso') out.push({t, a, txt: `En la app está arrendado a <b>${esc(man)}</b>, pero el taller lo marca <b>${(TEST[t.estado] || [])[1] || t.estado}</b>${t.f_compromiso && t.estado === 'taller' ? ' (sale ' + fd(t.f_compromiso) + ')' : ''}.`});
+    else if (!mismo) out.push({t, a, txt: `En la app está arrendado a <b>${esc(man)}</b>, pero el taller lo muestra en operación con <b>${esc(t.mandante || '—')}</b>.`});
+  });
+  return out;
+}
+function vTaller() {
+  const v = $('view'), hoy = todayISO();
+  if (D.sinTaller) { v.innerHTML = '<div class="msg err">Falta crear la tabla en Supabase: ejecute el script <b>sql/29_taller_equipos.sql</b>.</div>'; return; }
+  const L = (D.taller || []).map(tConFlota), cnt = k => !k ? L.length : k === 'atraso' ? L.filter(tAtrasado).length : L.filter(t => t.estado === k).length;
+  const tipos = [...new Set(L.map(t => (t.tipo || '').trim().toUpperCase()).filter(Boolean))].sort();
+  const vis = L.filter(t => (!TF.est || (TF.est === 'atraso' ? tAtrasado(t) : t.estado === TF.est)) && (!TF.tipo || (t.tipo || '').trim().toUpperCase() === TF.tipo)
+    && (!TF.q || [t.cod, t.patente, t.tipo, t.modelo, t.ubicacion, t.mandante, t.destino].join(' ').toLowerCase().includes(TF.q.toLowerCase())));
+  const kp = (k, ic, t, c) => `<button class="tk ${TF.est === k ? 'on' : ''}" data-tk="${k}" style="--c:${c}"><span>${ic} ${t}</span><b>${cnt(k)}</b></button>`;
+  v.innerHTML = `<style>.tk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border:1px solid #d6e0ec;border-left:4px solid var(--c);border-radius:10px;background:#fff;cursor:pointer;min-width:130px;font-size:12.5px}.tk b{font-size:20px;color:var(--c)}.tk.on{background:#eef5fd;box-shadow:0 0 0 2px var(--c) inset}
+    .tt-tb{table-layout:fixed;width:100%}.tt-tb thead th{position:sticky;top:0;z-index:2;background:#e9f0f8}.tt-tb td{padding:6px 8px;font-size:13px;overflow-wrap:anywhere;vertical-align:middle}.tt-tb tr{cursor:pointer}.tt-ic svg{width:44px;height:28px;vertical-align:middle}
+    @media (max-width:720px){.tk{min-width:46%;flex:1 1 46%}.tt-tb thead{display:none}.tt-tb,.tt-tb tbody,.tt-tb tr,.tt-tb td{display:block;width:100%!important}.tt-tb tr{border:1px solid #dbe4ef;border-radius:10px;margin-bottom:8px;background:#fff;padding:4px 2px}.tt-tb td{padding:3px 8px}.tt-tb td:empty{display:none}}</style>
+  <div class="row" style="margin-bottom:8px"><div><h2 style="margin:0">🔧 Taller y estado de equipos</h2><div class="small muted">Lo actualiza ${TALLER_ONLY ? 'usted' : 'don Juan Martínez (planificación)'} y lo ve gerencia en el panel. Pinche un equipo para actualizarlo.</div></div><span class="sp"></span>
+    <button class="pri" id="tNew">＋ Equipo</button></div>
+  ${(() => { const A = L.map(t => ({t, a: alertaTaller(t, hoy)})).filter(x => ['taller', 'fuera_servicio'].includes(x.t.estado) && !x.t.f_salida && (x.a.n === 'r' || /Por salir/.test(x.a.txt))).sort((x, y) => (x.a.n === 'r' ? 0 : 1) - (y.a.n === 'r' ? 0 : 1));
+    return A.length ? `<div class="card" style="border-left:4px solid #b71c1c;padding:10px 12px"><b>🔔 Alarmas de taller (${A.length})</b><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${A.map(x => `<div class="tal" data-tq="${x.t.id}" style="cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="min-width:150px">${esc(x.t.cod || x.t.clave)} · ${esc(x.t.patente || '')}</b>${tChip(x.a)}</div>`).join('')}</div></div>` : ''; })()}
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${kp('disponible', '🟢', 'Disponibles', '#1e8e3e')}${kp('en_uso', '🔵', 'En operación', '#0b5cad')}${kp('taller', '🟡', 'En taller', '#b26a00')}${kp('fuera_servicio', '🔴', 'Fuera de servicio', '#b3261e')}${kp('atraso', '⏰', 'Atrasados / sin fecha', '#b71c1c')}${kp('', '📋', 'Todos', '#455a64')}</div>
+  ${(() => { const X = tCruce(L); return X.length ? `<div class="card" style="border-left:4px solid #e65100"><b>⚠ Diferencias con Arriendos (${X.length})</b> <span class="small muted">— revisar con don Juan cuál dato es el correcto</span>
+    <ul style="margin:6px 0 0 18px;padding:0">${X.map(x => `<li class="small" style="margin:3px 0"><b>${esc(x.t.cod || x.t.clave)} · ${esc(x.t.patente || '')}</b>: ${x.txt} <a href="#a-${x.a.id}">Ver arriendo</a></li>`).join('')}</ul></div>` : ''; })()}
+  <div class="card"><div class="row" style="gap:8px;margin-bottom:8px"><input id="tQ" placeholder="Buscar patente, código, modelo, faena…" value="${esc(TF.q)}" style="max-width:280px"><select id="tTi" style="width:auto"><option value="">Todos los tipos</option>${tipos.map(x => `<option ${TF.tipo === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${vis.length} de ${L.length} equipos</span></div>
+  ${L.length ? `<div class="tw" style="max-height:66vh;overflow:auto"><table class="tt-tb"><thead><tr><th style="width:21%">Equipo</th><th style="width:13%">Estado</th><th style="width:20%">Dónde está</th><th style="width:16%">Taller</th><th style="width:30%">Alerta / próximo paso</th></tr></thead><tbody>
+    ${vis.map(t => `<tr data-tq="${t.id}"><td><span class="tt-ic">${mqSvg(mqFam(t.tipo + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="small muted">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td>
+      <td>${tEst(t.estado)}</td><td>${t.estado === 'en_uso' ? tLogo(t.mandante) : ''}${esc(t.estado === 'en_uso' ? t.mandante || t.ubicacion || '' : t.ubicacion || '')}${t.estado !== 'en_uso' && t.mandante ? `<div class="small muted">Asignado: ${esc(t.mandante)}</div>` : ''}</td>
+      <td class="small">${t.f_entrada ? 'Entró ' + fd(t.f_entrada) : '—'}${t.f_compromiso ? '<br>Compromiso ' + fd(t.f_compromiso) : ''}${t.f_salida ? '<br>Salió ' + fd(t.f_salida) : ''}</td>
+      <td>${tChip(alertaTaller(t, hoy))}${t.destino ? `<div class="small" style="margin-top:3px">➡ ${esc(t.destino)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sin equipos con este filtro.</td></tr>'}
+  </tbody></table></div>` : '<div class="msg info">Aún no hay equipos. Ejecute en Supabase el script <b>sql/29_taller_equipos.sql</b>, que carga los equipos de la planilla.</div>'}
+  </div>`;
+  v.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => { TF.est = b.dataset.tk; vTaller(); });
+  $('tQ').oninput = e => { TF.q = e.target.value; const p = e.target.selectionStart; vTaller(); $('tQ').focus(); try { $('tQ').setSelectionRange(p, p); } catch (er) {} };
+  $('tTi').onchange = e => { TF.tipo = e.target.value; vTaller(); };
+  v.querySelectorAll('[data-tq]').forEach(tr => tr.onclick = () => formTaller((D.taller || []).find(t => t.id === tr.dataset.tq)));
+  $('tNew').onclick = () => formTaller(null);
+}
+async function guardarTaller(fn, msg) {
+  if (GUARDANDO) return; GUARDANDO = true; const btns = [...document.querySelectorAll('#modal button')]; btns.forEach(b => b.disabled = true);
+  try { await fn(); await loadTaller(); closeModal(); vTaller(); if (msg) toast(msg); }
+  catch (e) { if (e.message === 'SESSION') return showLogin('Su sesión expiró.'); alert(e.message); }
+  finally { GUARDANDO = false; btns.forEach(b => b.disabled = false); }
+}
+function formTaller(t) {
+  const nuevo = !t; t = t || {estado: 'disponible', ubicacion: 'VIÑITA (Base Central)'};
+  const L = D.taller || [], opts = k => [...new Set(L.map(x => x[k]).filter(Boolean))].sort().map(x => `<option value="${esc(x)}">`).join('');
+  const DEST = ['Queda en Viñita (base central) · disponible para arriendo', ...new Set(L.map(x => x.mandante).filter(m => m && !/vi[ñn]ita|transporte|taller/i.test(m)).map(m => 'Vuelve a ' + m))];
+  modal(`<div class="row"><h3 style="margin:0">${nuevo ? '＋ Nuevo equipo' : `<span class="tt-ic">${mqSvg(mqFam(t.tipo + ' ' + (t.modelo || '')))}</span> ${esc(t.cod || t.clave)} · ${esc(t.patente || '')}`}</h3><span class="sp"></span>${!nuevo ? `<span class="small muted">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · año ' + t.anio : ''}</span>` : ''}</div>
+    ${nuevo ? `<div class="f" style="margin-top:8px"><div><label>Código</label><input id="tCo" placeholder="Ej. EXC-206"></div><div><label>Patente</label><input id="tPa"></div><div><label>Tipo de equipo</label><input id="tTp" list="dlTipo"></div><div><label>Modelo</label><input id="tMo"></div><div><label>Año</label><input id="tAn" inputmode="numeric"></div></div><datalist id="dlTipo">${opts('tipo')}</datalist>` : ''}
+    <div class="row" style="gap:6px;margin:10px 0 4px"><button class="sm" id="tEnt">🔧 Entra a taller hoy</button><button class="sm" id="tSal">✅ Sale de taller hoy</button></div>
+    <div class="f">
+      <div><label>Estado</label><select id="tEs">${Object.entries(TEST).map(([k, x]) => `<option value="${k}" ${t.estado === k ? 'selected' : ''}>${x[0]} ${x[1]}</option>`).join('')}</select></div>
+      <div><label>Ubicación base</label><input id="tUb" list="dlUb" value="${esc(t.ubicacion || '')}"></div>
+      <div><label>Mandante / faena asignada</label><input id="tMa" list="dlMa" value="${esc(t.mandante || '')}"></div>
+      <div><label>Fecha entrada a taller</label><input type="date" id="tFe" value="${t.f_entrada || ''}"></div>
+      <div><label>Fecha compromiso (jefe de taller)</label><input type="date" id="tFc" value="${t.f_compromiso || ''}"></div>
+      <div><label>Fecha real de salida</label><input type="date" id="tFs" value="${t.f_salida || ''}"></div>
+      <div style="grid-column:1/-1"><label>Motivo de la mantención / falla</label><input id="tMv" value="${esc(t.motivo || '')}" placeholder="Ej. Mantención 250 h, cambio de orugas, falla hidráulica"></div>
+      <div style="grid-column:1/-1"><label>Al salir de taller va a…</label><input id="tDe" list="dlDe" value="${esc(t.destino || '')}" placeholder="Ej. Vuelve a FG COVER (Fenix Gold)"></div>
+      <div style="grid-column:1/-1"><label>Notas</label><input id="tNo" value="${esc(t.notas || '')}"></div>
+    </div>
+    <datalist id="dlUb">${opts('ubicacion')}</datalist><datalist id="dlMa">${opts('mandante')}</datalist><datalist id="dlDe">${DEST.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    ${!nuevo && t.actualizado ? `<div class="small muted" style="margin-top:6px">Última actualización: ${fd(fLoc(t.actualizado))}${t.actualizado_por ? ' por ' + esc(t.actualizado_por) : ''}</div>` : ''}
+    <div class="mf">${!nuevo && !TALLER_ONLY ? '<button class="dan" id="tDel">Eliminar</button>' : ''}<span class="sp"></span><button id="tCan">Cancelar</button><button class="pri" id="tOk">Guardar</button></div>`);
+  $('tEnt').onclick = () => { $('tEs').value = 'taller'; $('tFe').value = todayISO(); $('tFs').value = ''; $('tUb').value = 'TALLER'; };
+  $('tSal').onclick = () => { $('tFs').value = todayISO(); const de = val('tDe'); if (/vuelve a/i.test(de)) { $('tEs').value = 'en_uso'; $('tMa').value = de.replace(/^vuelve a\s*/i, ''); $('tUb').value = $('tMa').value; } else { $('tEs').value = 'disponible'; $('tUb').value = 'VIÑITA (Base Central)'; } };
+  $('tCan').onclick = closeModal;
+  if ($('tDel')) $('tDel').onclick = () => { if (confirm('¿Eliminar este equipo del control de taller?')) guardarTaller(() => del('taller_equipos', t.id), 'Equipo eliminado'); };
+  $('tOk').onclick = () => {
+    const o = {estado: val('tEs'), ubicacion: val('tUb') || null, mandante: val('tMa') || null, f_entrada: val('tFe') || null, f_compromiso: val('tFc') || null, f_salida: val('tFs') || null, motivo: val('tMv') || null, destino: val('tDe') || null, notas: val('tNo') || null};
+    if (o.estado === 'taller' && !o.f_entrada) o.f_entrada = todayISO();
+    if (o.f_salida && o.f_entrada && o.f_salida < o.f_entrada) return alert('La fecha de salida es anterior a la de entrada.');
+    if (nuevo) { Object.assign(o, {cod: val('tCo') || null, patente: val('tPa') || null, tipo: val('tTp') || null, modelo: val('tMo') || null, anio: num(val('tAn')) || null}); o.clave = (o.cod || o.patente || '').trim().toUpperCase();
+      if (!o.clave) return alert('Escriba el código o la patente.'); if (L.some(x => x.clave === o.clave)) return alert('Ya existe un equipo con ese código.'); }
+    guardarTaller(() => nuevo ? ins('taller_equipos', o) : upd('taller_equipos', t.id, o), nuevo ? 'Equipo agregado' : 'Equipo actualizado');
+  };
+}
 /* ---------------- Inicio de sesión ---------------- */
 function showLogin(msg) { $('login').hidden = false; $('nav').hidden = true; $('logout').hidden = true; $('view').innerHTML = ''; $('lErr').textContent = msg || ''; }
 async function start() {
@@ -3228,7 +3349,14 @@ async function start() {
     try { admin = !!(await api('rpc/es_admin', {method: 'POST', body: '{}'})); } catch (e) { if (e.message === 'SESSION') throw e; }
     $('who').textContent = SESSION.email;
     $('logout').hidden = false;
-    if (!admin) { $('msg').innerHTML = '<div class="msg info">Esta sección es solo para el administrador. <a href="index.html">Ir al panel gerencial</a></div>'; return; }
+    if (!admin) {
+      let taller = false; try { taller = (await api('rpc/es_taller', {method: 'POST', body: '{}'})) === true; } catch (e) { if (e.message === 'SESSION') throw e; }
+      if (taller) {   // don Juan Martínez: solo la pestaña de taller
+        TALLER_ONLY = true; D.mandantes = []; await loadTaller();
+        document.querySelectorAll('#nav a').forEach(a => { a.hidden = a.dataset.v !== 'taller'; });
+        $('msg').innerHTML = ''; $('nav').hidden = false; if (location.hash !== '#taller') location.hash = 'taller'; else go(); return;
+      }
+      $('msg').innerHTML = '<div class="msg info">Esta sección es solo para el administrador. <a href="index.html">Ir al panel gerencial</a></div>'; return; }
     await loadAll();
     if (!D.parametros.length) { $('msg').innerHTML = '<div class="msg err">Faltan las tablas en Supabase. Ejecute los scripts sql/01_estructura.sql y sql/02_datos.sql.</div>'; return; }
     $('msg').innerHTML = ''; $('nav').hidden = false; go();
