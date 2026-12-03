@@ -3311,7 +3311,7 @@ function vTaller() {
   v.innerHTML = `<style>.tk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border:1px solid #d6e0ec;border-left:4px solid var(--c);border-radius:10px;background:#fff;cursor:pointer;min-width:130px;font-size:12.5px}.tk b{font-size:20px;color:var(--c)}.tk.on{background:#eef5fd;box-shadow:0 0 0 2px var(--c) inset}
     .tt-tb{table-layout:fixed;width:100%}.tt-tb thead th{position:sticky;top:0;z-index:2;background:#e9f0f8}.tt-tb td{padding:6px 8px;font-size:13px;overflow-wrap:anywhere;vertical-align:middle}.tt-tb tr{cursor:pointer}.tt-ic svg{width:44px;height:28px;vertical-align:middle}
     @media (max-width:720px){.tk{min-width:46%;flex:1 1 46%}.tt-tb thead{display:none}.tt-tb,.tt-tb tbody,.tt-tb tr,.tt-tb td{display:block;width:100%!important}.tt-tb tr{border:1px solid #dbe4ef;border-radius:10px;margin-bottom:8px;background:#fff;padding:4px 2px}.tt-tb td{padding:3px 8px}.tt-tb td:empty{display:none}}</style>
-  <div class="row" style="margin-bottom:8px"><div><h2 style="margin:0">🔧 Taller y estado de equipos</h2><div class="small muted">Lo actualiza ${TALLER_ONLY ? 'usted' : 'don Juan Martínez (planificación)'} y lo ve gerencia en el panel. Pinche un equipo para actualizarlo.</div></div><span class="sp"></span>
+  <div class="row" style="margin-bottom:8px"><div><h2 style="margin:0">🔧 Taller y estado de equipos</h2><div class="small muted">Lo actualizan don Juan Martínez (planificación) y José Hidalgo (jefe de taller), y lo ve gerencia en el panel. Pinche un equipo para actualizarlo.</div></div><span class="sp"></span>
     <button class="pri" id="tNew">＋ Equipo</button></div>
   ${(() => { const A = L.map(t => ({t, a: alertaTaller(t, hoy)})).filter(x => ['taller', 'fuera_servicio'].includes(x.t.estado) && !x.t.f_salida && (x.a.n === 'r' || /Por salir/.test(x.a.txt))).sort((x, y) => (x.a.n === 'r' ? 0 : 1) - (y.a.n === 'r' ? 0 : 1));
     return A.length ? `<div class="card" style="border-left:4px solid #b71c1c;padding:10px 12px"><b>🔔 Alarmas de taller (${A.length})</b><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${A.map(x => `<div class="tal" data-tq="${x.t.id}" style="cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="min-width:150px">${esc(x.t.cod || x.t.clave)} · ${esc(x.t.patente || '')}</b>${tChip(x.a)}</div>`).join('')}</div></div>` : ''; })()}
@@ -3389,6 +3389,8 @@ async function start() {
       let taller = false; try { taller = (await api('rpc/es_taller', {method: 'POST', body: '{}'})) === true; } catch (e) { if (e.message === 'SESSION') throw e; }
       if (taller) {   // don Juan Martínez: solo la pestaña de taller
         TALLER_ONLY = true; D.mandantes = []; await loadTaller();
+        try { const u = await fetch(SUPABASE_URL + '/auth/v1/user', {headers: {apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SESSION.access_token}}).then(r => r.json()), md = (u && u.user_metadata) || {};
+          if (md.nombre || md.cargo) $('who').textContent = [md.nombre, md.cargo].filter(Boolean).join(' · ') + ' — ' + SESSION.email; } catch (e) {}
         document.querySelectorAll('#nav a').forEach(a => { a.hidden = a.dataset.v !== 'taller'; });
         $('msg').innerHTML = ''; $('nav').hidden = false; if (location.hash !== '#taller') location.hash = 'taller'; else go(); return;
       }

@@ -1243,7 +1243,7 @@ function renderTaller() {
   const kp = (k, ic, tx, c) => `<button type="button" class="ptk ${PTF === k && PTOPEN ? 'on' : ''}" data-ptk="${k}" style="--c:${c}"><span>${ic} ${tx}</span><b>${cnt(k)}</b></button>`;
   const ult = TALL.reduce((m, t) => t.actualizado && t.actualizado > m ? t.actualizado : m, '');
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🔧 Estado de equipos y taller</h2>
-      <span class="cap">Actualiza: Juan Martínez (planificación)${ult ? ' · última actualización ' + pF(ptLoc(ult)) : ''}</span></div>
+      <span class="cap">Actualizan: Juan Martínez (planificación) y José Hidalgo (jefe de taller)${ult ? ' · última actualización ' + pF(ptLoc(ult)) : ''}</span></div>
     <div class="cap" style="margin:2px 0 8px">Pinche un recuadro para ver los equipos y luego un equipo para ver dónde está, desde cuándo y qué sigue.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${kp('disponible', '🟢', 'Disponibles', '#1e8e3e')}${kp('en_uso', '🔵', 'En operación', '#0b5cad')}${kp('taller', '🟡', 'En taller', '#b26a00')}${kp('fuera_servicio', '🔴', 'Fuera de servicio', '#b3261e')}${kp('atraso', '⏰', 'Atrasados / sin fecha', '#b71c1c')}${kp('', '📋', 'Todos', '#455a64')}</div>
     ${PTOPEN ? `<div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px" class="noprint"><input id="ptQ" placeholder="Buscar patente, código, modelo, faena…" value="${esc(PTQ)}" style="max-width:280px"><span class="cap">${vis.length} equipo(s)</span><span style="flex:1"></span><button type="button" class="gtab" id="ptX">Ocultar lista</button></div>
