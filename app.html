@@ -1853,7 +1853,13 @@ function pasarArriendo() {
     <div><label>Fecha de inicio</label><input type="date" id="paD" value="${todayISO()}"></div>
     <div><label>N° OC / SolPed (si ya llegó)</label><input id="paO"></div>
   </div>
+  <div id="paPlan" class="msg info small" style="margin-top:8px" hidden></div>
   <div class="mf"><button id="paCan">Cancelar</button><button class="pri" id="paOk">Crear arriendo</button></div>`);
+  const modDe = it => { const u = (it.unidad || '').toLowerCase(); return /^(h|hm|hh|hora|horas)$/.test(u) ? 'hora' : /d[ií]a/.test(u) ? 'dia' : /mes/.test(u) ? 'mes' : 'global'; };
+  const verPlan = () => { const it = eqs[+val('paI')]; if (!it) return; const pl = planContrato(modDe(it), it.cantidad, val('paD') || todayISO());
+    $('paPlan').hidden = !pl; if (pl) $('paPlan').innerHTML = modDe(it) === 'hora' ? `📋 Contrato de <b>${nf(pl.total)} h en total</b> (≈ ${pl.meses} meses) con <b>mínimo de ${nf(pl.base)} h por EDP</b>. El período queda con ${nf(pl.total)} h hasta el ${fd(pl.hasta)} y la base por EDP en ${nf(pl.base)} h. Si el primer mes parte después del día 1, en ese EDP se cobran las horas trabajadas.`
+      : `📋 Contrato de <b>${pl.total} meses</b>, cobro mensual. El período queda hasta el ${fd(pl.hasta)}.`; };
+  ['paI', 'paD', 'paTipo'].forEach(k => $(k).addEventListener('change', verPlan)); setTimeout(verPlan, 0);
   const sugFlota = () => { const it = eqs[+val('paI')]; if (!it || !it.equipo_tipo_id) return; const f = D.flota.find(f => f.activo && f.tipo_id === it.equipo_tipo_id && !D.arriendos.some(a => a.flota_id === f.id && ['palabra', 'con_oc'].includes(a.estado))); if (f && !val('paF')) $('paF').value = f.id; };
   $('paI').onchange = sugFlota; sugFlota();
   $('paTipo').onchange = () => { const pr = val('paTipo') === 'prorroga'; $('paArrW').hidden = !pr; $('paFW').hidden = pr; $('paOk').textContent = pr ? 'Agregar prórroga' : 'Crear arriendo'; document.querySelector('label[for=paD], #paD').previousElementSibling.textContent = pr ? 'Prórroga desde' : 'Fecha de inicio'; if (pr) { const a = byId('arriendos', val('paArr')); if (a && a.fecha_fin) $('paD').value = addDays(a.fecha_fin, 1); } };
@@ -1865,7 +1871,7 @@ function pasarArriendo() {
     if (val('paTipo') === 'prorroga') {
       const a = byId('arriendos', val('paArr')); if (!a) return alert('Elija el arriendo a prorrogar.');
       const it = eqs[+val('paI')], oc = val('paO'), pers = D.periodos.filter(p => p.arriendo_id === a.id), n = pers.reduce((m, p) => Math.max(m, p.n), 0) + 1;
-      const desde = val('paD') || todayISO(), hasta = addDays(desde, a.modalidad === 'dia' ? Math.max(0, (+it.cantidad || 1) - 1) : 29);
+      const desde = val('paD') || todayISO(), plP = planContrato(a.modalidad, it.cantidad, desde), hasta = plP ? plP.hasta : addDays(desde, a.modalidad === 'dia' ? Math.max(0, (+it.cantidad || 1) - 1) : 29);
       return guardar(async () => {
         await ins('periodos', {arriendo_id: a.id, n, tipo: 'prorroga', cantidad: it.cantidad, tarifa: it.precio, desde, hasta, estado: oc ? 'con_oc' : 'palabra', oc: oc || null, notas: 'Cotización ' + nCot(c)});
         await upd('arriendos', a.id, {fecha_fin: hasta, ...(+it.precio && +it.precio !== +a.tarifa ? {tarifa: it.precio} : {})});
@@ -1875,20 +1881,28 @@ function pasarArriendo() {
     }
     const it = eqs[+val('paI')], u = (it.unidad || '').toLowerCase(), oc = val('paO');
     const modalidad = /^(h|hm|hh|hora|horas)$/.test(u) ? 'hora' : /d[ií]a/.test(u) ? 'dia' : /mes/.test(u) ? 'mes' : 'global';
-    const m = byId('mandantes', c.mandante_id), fin = addDays(val('paD') || todayISO(), modalidad === 'dia' ? Math.max(0, (+it.cantidad || 1) - 1) : 30);
+    const pl = planContrato(modalidad, it.cantidad, val('paD') || todayISO());
+    const m = byId('mandantes', c.mandante_id), fin = pl ? pl.hasta : addDays(val('paD') || todayISO(), modalidad === 'dia' ? Math.max(0, (+it.cantidad || 1) - 1) : 30);
     const o = {flota_id: val('paF') || null, descripcion: it.desc.slice(0, 120), mandante_id: c.mandante_id, cotizacion: nCot(c), modalidad, tarifa: it.precio,
-      base_cobro: modalidad === 'global' ? 1 : it.cantidad, movilizacion: mov ? +mov.precio || 0 : 0, desmovilizacion: mov && (+mov.cantidad || 0) >= 2 ? +mov.precio || 0 : 0,
+      base_cobro: modalidad === 'global' ? 1 : pl ? pl.base : it.cantidad, movilizacion: mov ? +mov.precio || 0 : 0, desmovilizacion: mov && (+mov.cantidad || 0) >= 2 ? +mov.precio || 0 : 0,
       fecha_inicio: val('paD') || todayISO(), fecha_fin: fin, estado: oc ? 'con_oc' : 'palabra', requiere_hes: m ? m.requiere_hes : true,
       notas: esPruebaCot(c) ? `PRUEBA · desde cotización ${nCot(c)}` : null};
     guardar(async () => {
       const r = await ins('arriendos', o);
-      await ins('periodos', {arriendo_id: r.id, n: 1, tipo: 'inicial', cantidad: o.base_cobro, tarifa: o.tarifa, desde: o.fecha_inicio, hasta: o.fecha_fin, estado: oc ? 'con_oc' : 'palabra', oc: oc || null});
+      await ins('periodos', {arriendo_id: r.id, n: 1, tipo: 'inicial', cantidad: pl ? pl.total : o.base_cobro, tarifa: o.tarifa, desde: o.fecha_inicio, hasta: o.fecha_fin, estado: oc ? 'con_oc' : 'palabra', oc: oc || null});
       { const fa = D.cotizaciones.some(x => 'fecha_adjudicacion' in x) ? {fecha_adjudicacion: c.fecha_adjudicacion || todayISO()} : {}; const rc = await upd('cotizaciones', c.id, {estado: 'adjudicada', arriendo_id: r.id, ...fa}); syncLic(rc || {...c, estado: 'adjudicada'}); }
       COT = null; location.hash = 'a-' + r.id;
     }, 'Arriendo creado desde la cotización');
   };
 }
 
+// Total contratado vs. mínimo por EDP: 540 h → período de 540 h, base por EDP 180 h, término ≈ 3 meses.
+function planContrato(modalidad, cant, desde) {
+  const hm = P('base_ep_horas', 180), c = +cant || 0;
+  if (modalidad === 'hora' && c >= hm * 1.5) { const meses = Math.round(c / hm); return {base: hm, total: c, meses, hasta: addDays(desde, Math.round(c / hm * 30) - 1)}; }
+  if (modalidad === 'mes' && c >= 2) { const d = new Date(desde + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + Math.round(c)); return {base: 1, total: c, meses: Math.round(c), hasta: addDays(d.toISOString().slice(0, 10), -1)}; }
+  return null;
+}
 /* ---------- Oferta para el cliente (solo la tabla, para pegar en el informe) ---------- */
 const txt = s => esc(s || '');
 function docCot(id) {
@@ -3133,7 +3147,7 @@ function revisarDatos() {
   ACT.forEach(a => {
     const c = calc(a), pat = patDe(a), nom = `${pat ? pat + ' · ' : ''}${a.descripcion}`;
     const otras = patsTxt(a).filter(x => pat && x !== pat);
-    if (otras.length) add(`pt:${a.id}:${pat}:${otras.join(',')}`, 'El nombre del arriendo menciona otra patente', nom, `equipo asignado ${pat}, pero el nombre dice ${otras.join(', ')}. Confirme qué máquina está en esta faena y corrija el nombre o el equipo.`, {arr: a.id, edit: 1});
+    if (otras.length) add(`pt:${a.id}:${pat}:${otras.join(',')}`, 'El nombre del arriendo menciona otra patente', nom, `equipo asignado ${pat}, pero el nombre (descripción) dice ${otras.join(', ')}. Si el equipo asignado es el correcto, corrija el texto de la descripción en "Editar".`, {arr: a.id, edit: 1});
     const p1 = c.pers.find(p => p.desde);
     if (p1 && a.fecha_inicio && Math.abs(days(a.fecha_inicio, p1.desde)) > 2) add(`ip:${a.id}:${a.fecha_inicio}:${p1.desde}`, 'Inicio del arriendo distinto al inicio del primer período', nom, `arriendo inicia ${fd(a.fecha_inicio)} · período ${p1.n} inicia ${fd(p1.desde)}`, {arr: a.id, edit: 1});
     c.pers.filter(p => !(+p.cantidad > 0) || !(+p.tarifa > 0)).forEach(p => add(`p0:${p.id}:${p.cantidad}:${p.tarifa}`, 'Período sin cantidad o sin tarifa (vende $0)', nom, `período ${p.n}: cantidad ${p.cantidad ?? '—'} · tarifa ${p.tarifa != null ? m$(p.tarifa) : '—'}`, {arr: a.id, tab: 'per'}));
@@ -3143,7 +3157,7 @@ function revisarDatos() {
   Object.entries(grp(ACT.filter(a => patDe(a) && a.estado !== 'terminado'), patDe)).filter(([, x]) => x.length > 1).forEach(([pt, x]) => {
     for (let i = 0; i < x.length; i++) for (let j = i + 1; j < x.length; j++) { const r1 = rango(x[i]), r2 = rango(x[j]); if (r1.d1 && r2.d1 && r1.d1 <= r2.d2 && r2.d1 <= r1.d2)
       add(`dp:${pt}:${x[i].id}:${x[j].id}`, 'Mismo equipo en dos arriendos vigentes a la vez', pt, `${mandante(x[i]).nombre || ''} (${x[i].descripcion.slice(0, 40)}) y ${mandante(x[j]).nombre || ''} (${x[j].descripcion.slice(0, 40)})`, {arr: x[j].id, edit: 1}); } });
-  try { tCruce((D.taller || []).map(tConFlota)).forEach(x => add(`tc:${x.a.id}:${x.t.id}:${x.t.estado}:${x.t.mandante || ''}`, 'Taller dice otra cosa que el arriendo', `${x.t.cod || x.t.clave} · ${x.t.patente || ''}`, x.txt.replace(/<[^>]+>/g, ''), {arr: x.a.id})); } catch (e) {}
+  try { tCruce((D.taller || []).map(tConFlota)).forEach(x => add(`tc:${x.a.id}:${x.t.id}:${x.t.estado}:${x.t.mandante || ''}`, 'Taller dice otra cosa que el arriendo', `${x.t.cod || x.t.clave} · ${x.t.patente || ''}`, x.txt.replace(/<[^>]+>/g, '') + ' Si el arriendo está bien, corrija el equipo en 🔧 Taller (o pídaselo a don Juan).', {taller: x.t.id})); } catch (e) {}
   let ok = {}; try { ok = JSON.parse(AJ('revision_ok') || '{}'); } catch (e) {}
   return {todos: R, pend: R.filter(x => !ok[x.k]), ok: R.filter(x => ok[x.k])};
 }
@@ -3162,7 +3176,8 @@ function verRevision() {
   document.querySelectorAll('[data-rvok]').forEach(b => b.onclick = () => marca(b.dataset.rvok, true));
   document.querySelectorAll('[data-rvno]').forEach(b => b.onclick = () => marca(b.dataset.rvno, false));
   document.querySelectorAll('[data-rvir]').forEach(b => b.onclick = () => { const ir = JSON.parse(decodeURIComponent(b.dataset.rvir)); closeModal();
-    if (ir.lic) { location.hash = 'gestion'; setTimeout(() => formLic(byId('licitaciones', ir.lic)), 300); }
+    if (ir.taller) { location.hash = 'taller'; setTimeout(() => { const t = (D.taller || []).find(x => x.id === ir.taller); t && formTaller(t); }, 400); }
+    else if (ir.lic) { location.hash = 'gestion'; setTimeout(() => formLic(byId('licitaciones', ir.lic)), 300); }
     else if (ir.arr) { location.hash = 'a-' + ir.arr; setTimeout(() => { if (ir.edit) { const a = byId('arriendos', ir.arr); a && formArriendo(a); } else if (ir.tab) { const t = document.querySelector(`.tabs button[data-t="${ir.tab}"]`); t && t.click(); } }, 400); } });
 }
 /* ---------- EDP por enviar y HES pendientes (detalle) ---------- */
