@@ -3126,6 +3126,24 @@ function revisarDatos() {
     if (['palabra', 'con_oc'].includes(a.estado) && up && up.tarifa != null && a.tarifa != null && Math.abs(a.tarifa - up.tarifa) > 1 && a.modalidad !== 'global')
       add(`at:${a.id}:${a.tarifa}:${up.tarifa}`, 'Tarifa del arriendo distinta a la de su último período', nom, `arriendo ${m$(a.tarifa)} · último período (${up.n}) ${m$(up.tarifa)}. El próximo EDP saldría con la tarifa del arriendo.`, {arr: a.id, edit: true});
   });
+  // arriendos: identificación del equipo, fechas y montos
+  const ACT = D.arriendos.filter(a => !esPruebaArr(a) && a.estado !== 'cotizado'), patDe = a => { const fl = byId('flota', a.flota_id); return ((fl && fl.patente) || '').toUpperCase().replace(/\s/g, ''); };
+  const patsTxt = a => (String(a.descripcion || '').toUpperCase().match(/[A-Z]{4}-?\d{2}/g) || []).map(x => x.replace(/^([A-Z]{4})(\d{2})$/, '$1-$2'));
+  const rango = a => { const c = calc(a), ps = c.pers.filter(p => p.desde); return {d1: (ps[0] && ps[0].desde) || a.fecha_inicio, d2: a.estado === 'terminado' ? (a.fecha_fin || (ps.length && ps[ps.length - 1].hasta)) : '9999-12-31'}; };
+  ACT.forEach(a => {
+    const c = calc(a), pat = patDe(a), nom = `${pat ? pat + ' · ' : ''}${a.descripcion}`;
+    const otras = patsTxt(a).filter(x => pat && x !== pat);
+    if (otras.length) add(`pt:${a.id}:${pat}:${otras.join(',')}`, 'El nombre del arriendo menciona otra patente', nom, `equipo asignado ${pat}, pero el nombre dice ${otras.join(', ')}. Confirme qué máquina está en esta faena y corrija el nombre o el equipo.`, {arr: a.id, edit: 1});
+    const p1 = c.pers.find(p => p.desde);
+    if (p1 && a.fecha_inicio && Math.abs(days(a.fecha_inicio, p1.desde)) > 2) add(`ip:${a.id}:${a.fecha_inicio}:${p1.desde}`, 'Inicio del arriendo distinto al inicio del primer período', nom, `arriendo inicia ${fd(a.fecha_inicio)} · período ${p1.n} inicia ${fd(p1.desde)}`, {arr: a.id, edit: 1});
+    c.pers.filter(p => !(+p.cantidad > 0) || !(+p.tarifa > 0)).forEach(p => add(`p0:${p.id}:${p.cantidad}:${p.tarifa}`, 'Período sin cantidad o sin tarifa (vende $0)', nom, `período ${p.n}: cantidad ${p.cantidad ?? '—'} · tarifa ${p.tarifa != null ? m$(p.tarifa) : '—'}`, {arr: a.id, tab: 'per'}));
+    if (a.modalidad === 'hora' && ['palabra', 'con_oc'].includes(a.estado)) c.pers.filter(p => +p.cantidad >= 270 && p.desde && p.hasta).forEach(p => {
+      const esp = addDays(p.desde, Math.round(+p.cantidad / 180 * 30) - 1); if (days(p.hasta, esp) > 10) add(`hf:${p.id}:${p.hasta}`, '"Hasta" del período no calza con sus horas', nom, `período ${p.n}: ${nf(p.cantidad)} h ≈ ${Math.round(+p.cantidad / 180)} meses (hasta ~${fd(esp)}), pero dice hasta ${fd(p.hasta)}. El panel ya reparte por horas; corrija la fecha para que Ubicación muestre el término real.`, {arr: a.id, tab: 'per'}); });
+  });
+  Object.entries(grp(ACT.filter(a => patDe(a) && a.estado !== 'terminado'), patDe)).filter(([, x]) => x.length > 1).forEach(([pt, x]) => {
+    for (let i = 0; i < x.length; i++) for (let j = i + 1; j < x.length; j++) { const r1 = rango(x[i]), r2 = rango(x[j]); if (r1.d1 && r2.d1 && r1.d1 <= r2.d2 && r2.d1 <= r1.d2)
+      add(`dp:${pt}:${x[i].id}:${x[j].id}`, 'Mismo equipo en dos arriendos vigentes a la vez', pt, `${mandante(x[i]).nombre || ''} (${x[i].descripcion.slice(0, 40)}) y ${mandante(x[j]).nombre || ''} (${x[j].descripcion.slice(0, 40)})`, {arr: x[j].id, edit: 1}); } });
+  try { tCruce((D.taller || []).map(tConFlota)).forEach(x => add(`tc:${x.a.id}:${x.t.id}:${x.t.estado}:${x.t.mandante || ''}`, 'Taller dice otra cosa que el arriendo', `${x.t.cod || x.t.clave} · ${x.t.patente || ''}`, x.txt.replace(/<[^>]+>/g, ''), {arr: x.a.id})); } catch (e) {}
   let ok = {}; try { ok = JSON.parse(AJ('revision_ok') || '{}'); } catch (e) {}
   return {todos: R, pend: R.filter(x => !ok[x.k]), ok: R.filter(x => ok[x.k])};
 }
