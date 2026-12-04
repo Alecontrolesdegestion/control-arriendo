@@ -3165,6 +3165,7 @@ function revisarDatos() {
     if (a.modalidad === 'hora' && ['palabra', 'con_oc'].includes(a.estado)) c.pers.filter(p => +p.cantidad >= 270 && p.desde && p.hasta).forEach(p => {
       const esp = addDays(p.desde, Math.round(+p.cantidad / 180 * 30) - 1); if (days(p.hasta, esp) > 10) add(`hf:${p.id}:${p.hasta}`, '"Hasta" del período no calza con sus horas', nom, `período ${p.n}: ${nf(p.cantidad)} h ≈ ${Math.round(+p.cantidad / 180)} meses (hasta ~${fd(esp)}), pero dice hasta ${fd(p.hasta)}. El panel ya reparte por horas; corrija la fecha para que Ubicación muestre el término real.`, {arr: a.id, tab: 'per'}); });
   });
+  ACT.filter(a => ['palabra', 'con_oc'].includes(a.estado) && a.modalidad !== 'global' && !patDe(a)).forEach(a => add(`sf:${a.id}`, 'Arriendo vigente sin equipo de la flota asignado', a.descripcion, `${mandante(a).nombre || ''}: sin máquina asignada, el panel no puede saber qué equipo está arrendado y lo muestra con el estado del taller. En "Editar", elija el equipo en "Equipo de la flota".`, {arr: a.id, edit: 1}));
   Object.entries(grp(ACT.filter(a => patDe(a) && a.estado !== 'terminado'), patDe)).filter(([, x]) => x.length > 1).forEach(([pt, x]) => {
     for (let i = 0; i < x.length; i++) for (let j = i + 1; j < x.length; j++) { const r1 = rango(x[i]), r2 = rango(x[j]); if (r1.d1 && r2.d1 && r1.d1 <= r2.d2 && r2.d1 <= r1.d2)
       add(`dp:${pt}:${x[i].id}:${x[j].id}`, 'Mismo equipo en dos arriendos vigentes a la vez', pt, `${mandante(x[i]).nombre || ''} (${x[i].descripcion.slice(0, 40)}) y ${mandante(x[j]).nombre || ''} (${x[j].descripcion.slice(0, 40)})`, {arr: x[j].id, edit: 1}); } });
@@ -3281,7 +3282,7 @@ function alertaTaller(t, hoy) {   // misma lógica que la columna "Cumplimiento 
   hoy = hoy || todayISO();
   const taller = t.estado === 'taller' || (t.estado === 'fuera_servicio' && t.f_entrada && !t.f_salida);
   if (t.estado === 'disponible') return {n: 'v', txt: /vi[ñn]ita|base/i.test(t.ubicacion || '') || !t.ubicacion ? 'Disponible en base central · buscarle arriendo' : 'Disponible · ' + t.ubicacion};
-  if (t.estado === 'en_uso') return {n: 'b', txt: 'En operación' + (t.mandante ? ': ' + t.mandante : '')};
+  if (t.estado === 'en_uso') return /vi[ñn]ita|base central|terracop|administraci|gerencia|proyectos/i.test(`${t.ubicacion || ''} ${t.mandante || ''}`) && !/cover|fenix|alerce|kinross|enami|codelco|minera|mandante/i.test(t.mandante || '') ? {n: 'b', txt: 'En uso por Terracop (' + (t.ubicacion || 'Viñita') + ')'} : {n: 'b', txt: 'En operación' + (t.mandante ? ': ' + t.mandante : '')};
   if (!taller) return {n: 'r', txt: 'No operativo crítico'};
   if (t.f_salida) return {n: 'v', txt: 'Salió de taller el ' + fd(t.f_salida)};
   const dt = t.f_entrada ? ` · ${tDias(t.f_entrada, hoy)} d en taller` : '';

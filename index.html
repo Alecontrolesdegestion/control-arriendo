@@ -1233,7 +1233,7 @@ const ptD = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00
 function ptAlerta(t, hoy) {
   const enT = t.estado === 'taller' || (t.estado === 'fuera_servicio' && t.f_entrada && !t.f_salida);
   if (t.estado === 'disponible') return {n: 'v', t: /vi[ñn]ita|base/i.test(t.ubicacion || '') || !t.ubicacion ? 'Disponible en base central · buscarle arriendo' : 'Disponible · ' + t.ubicacion};
-  if (t.estado === 'en_uso') return {n: 'b', t: 'En operación' + (t.mandante ? ': ' + t.mandante : '')};
+  if (t.estado === 'en_uso') return ocInterno(t) ? {n: 'b', t: 'En uso por Terracop (' + (t.ubicacion || 'Viñita') + ')'} : {n: 'b', t: 'En operación' + (t.mandante ? ': ' + t.mandante : '')};
   if (!enT) return {n: 'r', t: 'No operativo crítico'};
   if (t.f_salida) return {n: 'v', t: 'Salió de taller el ' + pF(t.f_salida)};
   const dt = t.f_entrada ? ` · ${ptD(t.f_entrada, hoy)} d en taller` : '';
@@ -1302,24 +1302,25 @@ const ocClase = t => { const tp = `${t.tipo || ''} ${t.modelo || ''}`; for (cons
   if (/transporte/i.test(`${t.ubicacion || ''} ${t.mandante || ''}`)) return 'Transporte'; return 'Maquinaria'; };
 const ocPatsArr = () => { const s = new Set(); (PERG || []).forEach(x => { if (['palabra', 'con_oc'].includes(x.estado) && x.pat) s.add(String(x.pat).toUpperCase().replace(/\s/g, '')); }); return s; };
 const ocArrDe = (t, A) => { const p = String(t.patente || '').toUpperCase().replace(/\s/g, ''); if (!p || !A.has(p)) return null; return (PERG || []).find(x => ['palabra', 'con_oc'].includes(x.estado) && String(x.pat || '').toUpperCase().replace(/\s/g, '') === p) || null; };
-const OC_CAT = {arriendo: ['🟦', 'En arriendo', '#0b5cad'], operacion: ['🟪', 'En operación (servicios / licitaciones)', '#6a1b9a'], disponible: ['🟩', 'Disponible para arriendo', '#1e8e3e'], taller: ['🟨', 'En taller / mantención', '#c27c00'], fuera_servicio: ['🟥', 'Fuera de servicio', '#b3261e']};
+const ocInterno = t => /vi[ñn]ita|base central|terracop|administraci|gerencia|proyectos/i.test(`${t.ubicacion || ''} ${t.mandante || ''}`) && !/cover|fenix|alerce|kinross|enami|codelco|minera|mandante/i.test(t.mandante || '');
+const OC_CAT = {arriendo: ['🟦', 'En arriendo', '#0b5cad'], operacion: ['🟪', 'En operación con mandante (servicios / licitaciones)', '#6a1b9a'], interno: ['⬜', 'En uso por Terracop (interno)', '#78909c'], disponible: ['🟩', 'Disponible para arriendo', '#1e8e3e'], taller: ['🟨', 'En taller / mantención', '#c27c00'], fuera_servicio: ['🟥', 'Fuera de servicio', '#b3261e']};
 function ocEquipos() {
   if (!Array.isArray(TALL)) return [];
   const A = ocPatsArr();
   return TALL.filter(t => ocClase(t) === 'Maquinaria').map(t => { const a = ocArrDe(t, A);
-    const cat = a ? 'arriendo' : t.estado === 'en_uso' ? 'operacion' : t.estado === 'disponible' ? 'disponible' : t.estado === 'taller' ? 'taller' : 'fuera_servicio';
+    const cat = a ? 'arriendo' : t.estado === 'en_uso' ? (ocInterno(t) ? 'interno' : 'operacion') : t.estado === 'disponible' ? 'disponible' : t.estado === 'taller' ? 'taller' : 'fuera_servicio';
     return {t, cat, arr: a}; });
 }
 function ocupHTML() {
   const E = ocEquipos(); if (!E.length) return '';
   const n = E.length, c = k => E.filter(x => x.cat === k).length, pc = v => Math.round(v / n * 100);
-  const ocu = c('arriendo') + c('operacion'), dis = c('disponible'), atr = E.filter(x => ptAtr(x.t)).length;
+  const ocu = c('arriendo') + c('operacion'), dis = c('disponible'), atr = E.filter(x => ptAtr(x.t)).length, tf = c('taller') + c('fuera_servicio');
   const seg = Object.keys(OC_CAT).filter(k => c(k)).map(k => `<div title="${OC_CAT[k][1]}: ${c(k)} (${pc(c(k))}%)" style="width:${c(k) / n * 100}%;background:${OC_CAT[k][2]};height:100%"></div>`).join('');
   const bt = (k, ic, tx, v, col) => `<button type="button" class="ock" data-ock="${k}" style="--c:${col}"><span>${ic} ${tx}</span><b>${v}</b></button>`;
   return `<div class="oc-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:13px;color:var(--navy)">🏗️ Ocupación de maquinaria pesada</b><span class="cap">${n} equipos</span></div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 5px"><div><div style="font-size:19px;font-weight:800;color:#0b5cad">${pc(ocu)}%</div><div class="cap" style="line-height:1.2">ocupada (${ocu})</div></div><div><div style="font-size:19px;font-weight:800;color:#1e8e3e">${pc(dis)}%</div><div class="cap" style="line-height:1.2">disponible para arriendo (${dis})</div></div><div><div style="font-size:19px;font-weight:800;color:#c27c00">${pc(c('taller') + c('fuera_servicio'))}%</div><div class="cap" style="line-height:1.2">taller / fuera (${c('taller') + c('fuera_servicio')})</div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:6px 0 5px"><div><div style="font-size:18px;font-weight:800;color:#0b5cad">${pc(ocu)}%</div><div class="cap" style="line-height:1.2">con clientes (${ocu})</div></div><div><div style="font-size:18px;font-weight:800;color:#1e8e3e">${pc(dis)}%</div><div class="cap" style="line-height:1.2">disponible para arriendo (${dis})</div></div><div><div style="font-size:18px;font-weight:800;color:#78909c">${pc(c('interno'))}%</div><div class="cap" style="line-height:1.2">uso interno Terracop (${c('interno')})</div></div><div><div style="font-size:18px;font-weight:800;color:#c27c00">${pc(tf)}%</div><div class="cap" style="line-height:1.2">taller / fuera (${tf})</div></div></div>
     <div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#e3e9f1">${seg}</div>
-    <div class="oc-bts">${bt('operacion', '🟪', 'En operación', c('operacion'), '#6a1b9a')}${bt('arriendo', '🟦', 'En arriendo', c('arriendo'), '#0b5cad')}${bt('disponible', '🟩', 'Disponibles', dis, '#1e8e3e')}${bt('taller', '🟨', 'En taller', c('taller'), '#c27c00')}${bt('fuera_servicio', '🟥', 'Fuera de servicio', c('fuera_servicio'), '#b3261e')}${bt('atraso', '⏰', 'Atrasados / sin fecha', atr, '#b71c1c')}${bt('', '📋', 'Todos', n, '#455a64')}</div>
+    <div class="oc-bts">${bt('operacion', '🟪', 'En operación', c('operacion'), '#6a1b9a')}${bt('arriendo', '🟦', 'En arriendo', c('arriendo'), '#0b5cad')}${bt('disponible', '🟩', 'Disponibles', dis, '#1e8e3e')}${bt('interno', '⬜', 'Uso interno', c('interno'), '#78909c')}${bt('taller', '🟨', 'En taller', c('taller'), '#c27c00')}${bt('fuera_servicio', '🟥', 'Fuera de servicio', c('fuera_servicio'), '#b3261e')}${bt('atraso', '⏰', 'Atrasados / sin fecha', atr, '#b71c1c')}${bt('', '📋', 'Todos', n, '#455a64')}</div>
     <div class="cap" style="margin-top:4px" title="No se cuentan: transporte (camas bajas, tractos, semirremolques), vehículos de movilización (camionetas, buses) ni equipos de servicio (generadores, compresores, motosoldadoras).">Sin transporte, camionetas ni generadores ⓘ</div></div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ock]'); if (b) { e.preventDefault(); ocLista(b.dataset.ock); } });
@@ -1331,7 +1332,7 @@ function ocLista(cat) {
     ${E.map(x => { const t = x.t, a = x.arr; return `<tr data-ocq="${esc(t.id)}" style="cursor:pointer"><td><span class="pt-ic">${mqSvg(mqFam((t.tipo || '') + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="cap">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td>
       <td>${a ? ptLogo(a.mand) + esc(a.mand || '') : t.estado === 'en_uso' ? ptLogo(t.mandante) + esc(t.mandante || t.ubicacion || '') : esc(t.ubicacion || '')}</td>
       <td>${a ? `<span class="chip" style="background:#e3eefb;color:#0b4f9c">En arriendo${a.fin && a.fin >= hoy ? ' hasta ' + pF(a.fin) : ''}</span>${t.estado !== 'en_uso' ? `<div class="cap" style="color:#b3261e">⚠ El taller lo marca: ${esc((PTEST[t.estado] || [0, t.estado])[1])}</div>` : ''}` : ptChip(ptAlerta(t, hoy))}</td></tr>`; }).join('')}</tbody></table></div>
-    <p class="cap">"En arriendo" = equipo en un arriendo vigente de la app. "En operación" = trabajando en servicios o licitaciones (ej. FG COVER). Pinche un equipo para ver su detalle.</p>` : '<p class="cap">No hay equipos en esta situación.</p>';
+    <p class="cap">"En arriendo" = equipo en un arriendo vigente de la app (nace de una cotización). "En operación" = trabajando con un mandante en servicios o licitaciones (ej. FG COVER). "Uso interno" = en uso por Terracop en Viñita / base central. Pinche un equipo para ver su detalle.</p>` : '<p class="cap">No hay equipos en esta situación.</p>';
   $('modal').hidden = false;
   $('mBody').querySelectorAll('[data-ocq]').forEach(tr => tr.onclick = () => detalleTaller(TALL.find(t => t.id === tr.dataset.ocq)));
 }
