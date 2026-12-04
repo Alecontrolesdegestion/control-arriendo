@@ -416,7 +416,7 @@ async function go() {
     if (h.startsWith('cp-')) return docCompleto(h.slice(3));
     if (h.startsWith('c-')) return vCot(h.slice(2));
     if (TALLER_ONLY) { if (h !== 'taller') { location.hash = 'taller'; return; } return vTaller(); }
-    ({taller: vTaller, inicio: vInicio, cotizar: vCotizaciones, gestion: vGestion, ubicacion: vUbicacion, proyeccion: vProyeccion, arriendos: vArriendos, flota: vFlota, catalogo: vCatalogo, mandantes: vMandantes}[h] || vInicio)();
+    ({taller: vTaller, inicio: vInicio, cotizar: vCotizaciones, gestion: vGestion, ubicacion: vUbicacion, proyeccion: vProyeccion, arriendos: vArriendos, flota: vFlota, catalogo: vCatalogo, mandantes: vMandantes, papelera: vPapelera}[h] || vInicio)();
   } catch (e) { v.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   try { const nT = (D.taller || []).filter(t => !t.venta && ['taller', 'fuera_servicio'].includes(t.estado) && !t.f_salida && alertaTaller(t).n === 'r').length, aT = document.querySelector('#nav a[data-v="taller"]');
     if (aT) aT.innerHTML = '🔧 Taller' + (nT ? `<span class="cnt">${nT}</span>` : ''); } catch (e) {}
@@ -453,7 +453,7 @@ function vInicio() {
   <div class="card"><div class="row"><h2 style="margin:0">Qué hacer hoy</h2><span class="sp"></span><span class="muted small">${L.length} aviso(s) · ${fd(todayISO())}</span></div>
   <div style="margin-top:10px">${L.length ? L.map(x => `<div class="al ${x.lv}"><div class="ic">${x.ic}</div><div class="tx">${x.t}</div></div>`).join('') : '<div class="msg ok">Todo al día. No hay avisos.</div>'}</div></div>
   ${(() => { const u = AJ('ultimo_respaldo'), d = u ? days(u, todayISO()) : null, viejo = d == null || d > 30;
-    return `<div class="card" style="border-left:4px solid ${viejo ? '#e65100' : '#1e8e3e'}"><div class="row" style="gap:10px;flex-wrap:wrap"><div><b>💾 Respaldo de sus datos</b><div class="small muted">${u ? `Último respaldo: ${fd(u)} (hace ${d} día${d === 1 ? '' : 's'}).` : 'Aún no ha descargado un respaldo.'} ${viejo ? '<b style="color:#e65100">Le recomendamos descargar uno al mes y guardarlo en su computador o correo.</b>' : 'Al día.'}</div></div><span class="sp"></span><button id="respB">⬇ Respaldo completo (Excel)</button></div></div>`; })()}`;
+    return `<div class="card" style="border-left:4px solid ${viejo ? '#e65100' : '#1e8e3e'}"><div class="row" style="gap:10px;flex-wrap:wrap"><div><b>💾 Respaldo de sus datos</b><div class="small muted">${u ? `Último respaldo: ${fd(u)} (hace ${d} día${d === 1 ? '' : 's'}).` : 'Aún no ha descargado un respaldo.'} ${viejo ? '<b style="color:#e65100">Le recomendamos descargar uno al mes y guardarlo en su computador o correo.</b>' : 'Al día.'}</div></div><span class="sp"></span><button id="respB">⬇ Respaldo completo (Excel)</button><button onclick="location.hash='papelera'" title="Lo que se ha borrado: se puede restaurar">🗑️ Papelera</button></div></div>`; })()}`;
   $('hNuevo').onclick = () => formArriendo();
   if ($('respB')) $('respB').onclick = respaldoCompleto;
   document.querySelectorAll('[data-pend]').forEach(k => k.onclick = () => verPendientes(k.dataset.pend));
@@ -1019,7 +1019,7 @@ function formEdp(a, e, final) {
   if ($('eReal')) $('eReal').onclick = ev => { ev.preventDefault(); $('eC').value = EDP_MIN.real; $('eC').dispatchEvent(new Event('input')); };
   if ($('eSoloB')) $('eSoloB').onclick = ev => { ev.preventDefault(); $('eC').value = EDP_EXT.base; $('eC').dispatchEvent(new Event('input')); };
   if ($('eMin')) $('eMin').onclick = ev => { ev.preventDefault(); $('eC').value = EDP_MIN.base; $('eC').dispatchEvent(new Event('input')); };
-  if (!nuevo) $('eDel').onclick = () => { if (confirm('¿Eliminar este EDP?')) guardar(() => del('edps', e.id), 'EDP eliminado'); };
+  if (!nuevo) $('eDel').onclick = () => { if (!confirm('¿Eliminar este EDP?\n\nQuedará en la 🗑️ Papelera (Inicio) por si necesita recuperarlo.')) return; if (e.estado && e.estado !== 'borrador' && !confirm(`Ojo: el EDP N° ${e.n} ya fue ${e.estado === 'aprobado' ? 'APROBADO' : 'ENVIADO'}.\n\n¿Seguro que quiere eliminarlo?`)) return; guardar(() => del('edps', e.id), 'EDP eliminado'); };
   $('eOk').onclick = () => {
     const o = {arriendo_id: a.id, periodo_id: e.periodo_id || null, n: num(val('eN')), desde: val('eD') || null, hasta: val('eH') || null, cantidad: num(val('eC')), tarifa: num(val('eT')),
       monto_arriendo: (num(val('eC')) || 0) * (num(val('eT')) || 0), monto_mov: num(val('eMv')) || 0, monto_desmov: num(val('eDm')) || 0, monto_otros: num(val('eOt')) || 0,
@@ -1331,7 +1331,7 @@ function vCot(id) {
   $('cSave').onclick = $('cSave2').onclick = () => { const src0 = byId('cotizaciones', c.id); if (c.estado === 'enviada' && src0 && src0.estado !== 'enviada' && !c._revisado) revisarIndices(() => saveCot()); else saveCot(); };
   $('cFull').onclick = $('cFull2').onclick = async () => { if (await saveCot(true)) location.hash = 'cp-' + c.id; };
   $('cDoc').onclick = $('cDoc2').onclick = async () => { const go2 = async () => { if (await saveCot(true)) location.hash = 'cd-' + c.id; }; if (c._revisado) go2(); else revisarIndices(go2); };
-  $('cDel').onclick = () => { if (confirm(`¿Eliminar la cotización ${nCot(c)}?`)) guardar(async () => { await del('cotizaciones', c.id); COT = null; location.hash = 'cotizar'; }, 'Cotización eliminada'); };
+  $('cDel').onclick = () => { if (!confirm(`¿Eliminar la cotización ${nCot(c)}?\n\nQuedará en la 🗑️ Papelera (Inicio) por si necesita recuperarla.`)) return; if (['enviada', 'adjudicada', 'perdida'].includes(c.estado) && !confirm(`Ojo: la ${nCot(c)} está ${({enviada: 'ENVIADA al cliente', adjudicada: 'ADJUDICADA', perdida: 'registrada como NO ADJUDICADA'})[c.estado]}.\n\n¿Seguro que quiere eliminarla?`)) return; guardar(async () => { await del('cotizaciones', c.id); COT = null; location.hash = 'cotizar'; }, 'Cotización eliminada'); };
   $('cR').addEventListener('change', () => {   // cambiar la rev a mano: la misma cotización pasa a ser la nueva revisión, con fecha de hoy
     const src = byId('cotizaciones', c.id), nv = num(val('cR')) || 0;
     if (!src || nv <= (src.rev || 0)) return;
@@ -3556,6 +3556,54 @@ async function respaldoCompleto() {
   } catch (e) { if (e.message === 'SESSION') return showLogin('Su sesión expiró.'); alert('No se pudo generar el respaldo: ' + e.message); }
   finally { if (btn) { btn.disabled = false; btn.textContent = '⬇ Respaldo completo (Excel)'; } }
 }
+
+/* ---------------- Papelera (solo administrador) ---------------- */
+const PAP_TIPO = {cotizaciones: 'Cotización', arriendos: 'Arriendo', periodos: 'Período', edps: 'EDP', horometros: 'Horómetro', licitaciones: 'Gestión / licitación', taller_equipos: 'Equipo de taller', flota: 'Equipo de flota', mandantes: 'Mandante'};
+const PAP_ORD = ['mandantes', 'flota', 'arriendos', 'taller_equipos', 'licitaciones', 'cotizaciones', 'periodos', 'edps', 'horometros'];
+function papDesc(x) { const d = x.datos || {}, arr = byId('arriendos', d.arriendo_id), an = arr ? ' · ' + (arr.descripcion || '') : '';
+  switch (x.tabla) {
+    case 'cotizaciones': return `N° ${d.numero} rev_${d.rev || 0} · ${d.cliente || ''} · ${d.referencia || ''} · ${clp((d.items || []).filter(i => i.tipo === 'i' && !i.oculto).reduce((t, i) => t + (+i.cantidad || 0) * (+i.precio || 0), 0))}`;
+    case 'arriendos': return `${d.descripcion || ''} · inicio ${fd(d.fecha_inicio)}`;
+    case 'periodos': return `Período ${d.n} · ${nf(d.cantidad, 1)} × ${clp(d.tarifa)} · ${fd(d.desde)}${an}`;
+    case 'edps': return `EDP N° ${d.n} · ${fd(d.desde)} – ${fd(d.hasta)} · ${nf(d.cantidad, 1)}${an}`;
+    case 'horometros': return `${fd(d.fecha)} · report ${d.n_report || 's/n'} · ${d.h_ini ?? '—'} → ${d.h_fin ?? '—'}${d.obs ? ' · ' + d.obs : ''}${an}`;
+    case 'licitaciones': return `${d.codigo || ''} · ${d.mandante || ''} · ${(d.proyecto || '').slice(0, 60)}`;
+    case 'taller_equipos': return `${d.clave || ''} · ${d.equipo || d.descripcion || ''}`;
+    case 'flota': return `${d.codigo || ''} · ${d.patente || ''} · ${d.tipo || ''}`;
+    case 'mandantes': return d.nombre || '';
+    default: return x.fila_id || '';
+  } }
+async function vPapelera() {
+  const v = $('view'); v.innerHTML = '<div class="msg info">Cargando papelera…</div>';
+  let L;
+  try { L = await api('papelera?select=*&order=borrado.desc&limit=3000') || []; }
+  catch (e) { if (e.message === 'SESSION') throw e; v.innerHTML = `<div class="row" style="margin-bottom:10px"><a href="#inicio">← Volver al inicio</a></div><div class="msg err">Falta activar la papelera: ejecute <b>sql/40_papelera.sql</b> en Supabase.</div>`; return; }
+  const G = {}; L.forEach(x => (G[x.grupo] = G[x.grupo] || []).push(x));
+  const grupos = Object.values(G).map(a => { a.sort((x, y) => PAP_ORD.indexOf(x.tabla) - PAP_ORD.indexOf(y.tabla)); return a; }).sort((x, y) => y[0].borrado.localeCompare(x[0].borrado));
+  const fil = (PAP_FIL || '').toLowerCase(), vis = grupos.filter(a => !fil || a.some(x => (PAP_TIPO[x.tabla] + ' ' + papDesc(x) + ' ' + (x.borrado_por || '')).toLowerCase().includes(fil)));
+  v.innerHTML = `<div class="row" style="margin-bottom:10px"><a href="#inicio">← Volver al inicio</a></div>
+  <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">🗑️ Papelera</h2><span class="muted small">${grupos.length} elemento(s) borrado(s)</span><span class="sp"></span><input id="papF" placeholder="Buscar (N° cotización, equipo, fecha…)" value="${esc(PAP_FIL || '')}" style="max-width:280px"></div>
+  <div class="small muted" style="margin-top:6px">Todo lo que se borra queda aquí con la fecha y quién lo borró. <b>Restaurar</b> lo devuelve tal como estaba (un arriendo vuelve con sus períodos, EDP y horómetros). <b>Eliminar definitivamente</b> lo borra para siempre. Solo usted ve esta sección. Lo que tenga más de 12 meses se elimina solo.</div></div>
+  <div class="card tw"><table><thead><tr><th>Borrado</th><th>Por</th><th>Tipo</th><th>Detalle</th><th></th></tr></thead><tbody>
+  ${vis.map(a => { const x = a[0], otros = a.length - 1, cnt = {}; a.slice(1).forEach(y => cnt[y.tabla] = (cnt[y.tabla] || 0) + 1);
+    return `<tr><td class="small" style="white-space:nowrap">${fd(x.borrado.slice(0, 10))} ${new Date(x.borrado).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit', hour12: false})}</td><td class="small">${esc((x.borrado_por || '').split('@')[0])}</td><td><b>${PAP_TIPO[x.tabla] || esc(x.tabla)}</b></td>
+      <td class="small">${esc(papDesc(x))}${otros ? `<div class="muted">+ ${Object.entries(cnt).map(([t, n]) => `${n} ${(PAP_TIPO[t] || t).toLowerCase()}${n > 1 ? 's' : ''}`).join(', ')} borrado(s) junto</div>` : ''}</td>
+      <td style="white-space:nowrap"><button class="sm pri" data-prs="${x.id}">↩ Restaurar</button> <button class="sm dan" data-pdel="${x.grupo}">Eliminar definitivamente</button></td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">La papelera está vacía.</td></tr>'}
+  </tbody></table></div>`;
+  $('papF').oninput = () => { PAP_FIL = val('papF'); clearTimeout(window._papT); window._papT = setTimeout(() => { vPapelera().then(() => { const f = $('papF'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }); }, 350); };
+  v.querySelectorAll('[data-prs]').forEach(b => b.onclick = async () => { const x = L.find(y => y.id === b.dataset.prs), a = G[x.grupo];
+    if (!confirm(`¿Restaurar ${PAP_TIPO[x.tabla] || x.tabla}: ${papDesc(x)}?${a.length > 1 ? `\n\nTambién vuelven ${a.length - 1} registro(s) borrados junto con él.` : ''}`)) return;
+    b.disabled = true;
+    try { const n = await api('rpc/papelera_restaurar', {method: 'POST', body: JSON.stringify({p_id: x.id})}); await loadAll(); toast(`Restaurado (${n} registro${n === 1 ? '' : 's'})`); vPapelera(); }
+    catch (e) { if (e.message === 'SESSION') return showLogin('Su sesión expiró.'); alert(e.message); b.disabled = false; } });
+  v.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => { const a = G[b.dataset.pdel], x = a[0];
+    if (!confirm(`¿Eliminar DEFINITIVAMENTE ${PAP_TIPO[x.tabla] || x.tabla}: ${papDesc(x)}?${a.length > 1 ? `\n(y ${a.length - 1} registro(s) borrados junto)` : ''}\n\nYa no se podrá recuperar.`)) return;
+    if (!confirm('Última confirmación: esto no se puede deshacer. ¿Eliminar para siempre?')) return;
+    b.disabled = true;
+    try { await api(`papelera?grupo=eq.${b.dataset.pdel}`, {method: 'DELETE'}); toast('Eliminado definitivamente'); vPapelera(); }
+    catch (e) { if (e.message === 'SESSION') return showLogin('Su sesión expiró.'); alert(e.message); b.disabled = false; } });
+}
+let PAP_FIL = '';
 
 /* ---------------- Inicio de sesión ---------------- */
 function showLogin(msg) { $('login').hidden = false; $('nav').hidden = true; $('logout').hidden = true; $('view').innerHTML = ''; $('lErr').textContent = msg || ''; }
