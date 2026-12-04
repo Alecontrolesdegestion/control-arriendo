@@ -34,7 +34,10 @@
   .ptk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 11px;border:1px solid #d6e0ec;border-left:4px solid var(--c);border-radius:10px;background:#fff;cursor:pointer;min-width:120px;font-size:12.5px}.ptk b{font-size:19px;color:var(--c)}.ptk.on{background:#eef5fd;box-shadow:0 0 0 2px var(--c) inset}
   .pt-tb td{font-size:13px;vertical-align:middle}.pt-ic svg{width:44px;height:28px;vertical-align:middle}
   .rs-top{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}
-  .oc-box{flex:0 1 330px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
+  .oc-t{width:100%;border-collapse:separate;border-spacing:3px;margin-top:6px;table-layout:fixed}.oc-t th{background:#1f3864;color:#fff;font-size:11px;font-weight:700;padding:5px 4px;border-radius:6px;line-height:1.15;text-align:center}.oc-t th span{font-weight:400;font-size:10px;opacity:.85}
+  .oc-t td{text-align:center;padding:6px 3px;border-radius:8px;vertical-align:top}.oc-t td.okc{cursor:pointer}.oc-t td.okc:hover{filter:brightness(.96)}.ocn{font-size:22px;font-weight:800;line-height:1.1}.ocp{font-size:14px;font-weight:700}.ocs{font-size:10px;opacity:.85;line-height:1.2;margin-top:2px}
+  .rs-der{flex:0 1 470px;display:flex;flex-direction:column;gap:10px;min-width:300px}.rs-der .oc-box,.rs-der .meta-box{flex:none;width:100%;box-sizing:border-box}
+  .oc-box{flex:0 1 400px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
   .oc-bts{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.ock{display:flex;align-items:center;gap:5px;padding:3px 7px;border:1px solid #d6e0ec;border-left:3px solid var(--c);border-radius:7px;background:#fff;cursor:pointer;font-size:11.5px}.ock b{color:var(--c)}
   .meta-box{flex:0 1 260px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
   .meta-bar{position:relative;flex:1;height:10px;border-radius:5px;background:#e3e9f1;overflow:hidden}
@@ -893,7 +896,7 @@ function renderResumen() {
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
     <div class="rs-top"><div class="tblwrap" style="flex:1 1 520px;margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
-      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div>
+      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
   box.hidden = false;
@@ -1301,9 +1304,12 @@ const OC_EXCL = [   // [motivo, regla por tipo]
   ['Equipo de servicio', /generador|grupo electr[oó]geno|compresor|motosoldadora|soldadora|torre (de )?ilumin|luminaria|estanque|container|contenedor|ba[ñn]o/i]];
 const ocClase = t => { const tp = `${t.tipo || ''} ${t.modelo || ''}`; for (const [m, r] of OC_EXCL) if (r.test(tp)) return m;
   if (/transporte/i.test(`${t.ubicacion || ''} ${t.mandante || ''}`)) return 'Transporte'; return 'Maquinaria'; };
-const ocPatsArr = () => { const s = new Set(); (PERG || []).forEach(x => { if (['palabra', 'con_oc'].includes(x.estado) && x.pat) s.add(String(x.pat).toUpperCase().replace(/\s/g, '')); }); return s; };
-const ocArrDe = (t, A) => { const p = String(t.patente || '').toUpperCase().replace(/\s/g, ''); if (!p || !A.has(p)) return null; return (PERG || []).find(x => ['palabra', 'con_oc'].includes(x.estado) && String(x.pat || '').toUpperCase().replace(/\s/g, '') === p) || null; };
+const ocN = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');   // patente normalizada (sin guion ni espacios)
+const ocPatsArr = () => { const s = new Set(); (PERG || []).forEach(x => { if (['palabra', 'con_oc'].includes(x.estado) && ocN(x.pat)) s.add(ocN(x.pat)); }); return s; };
+const ocArrDe = (t, A) => { const p = ocN(t.patente); if (!p || !A.has(p)) return null; return (PERG || []).find(x => ['palabra', 'con_oc'].includes(x.estado) && ocN(x.pat) === p) || null; };
+const ocSinEquipo = () => (PERG || []).filter(x => ['palabra', 'con_oc'].includes(x.estado) && !ocN(x.pat) && !x.serv && x.modalidad !== 'global');
 const ocInterno = t => /vi[ñn]ita|base central|terracop|administraci|gerencia|proyectos/i.test(`${t.ubicacion || ''} ${t.mandante || ''}`) && !/cover|fenix|alerce|kinross|enami|codelco|minera|mandante/i.test(t.mandante || '');
+const OC_TD = {1: 'operacion_todo', 2: 'mant', 3: 'disponible'};
 const OC_CAT = {arriendo: ['🟦', 'En arriendo', '#0b5cad'], operacion: ['🟪', 'En operación con mandante (servicios / licitaciones)', '#6a1b9a'], interno: ['⬜', 'En uso por Terracop (interno)', '#78909c'], disponible: ['🟩', 'Disponible para arriendo', '#1e8e3e'], taller: ['🟨', 'En taller / mantención', '#c27c00'], fuera_servicio: ['🟥', 'Fuera de servicio', '#b3261e']};
 function ocEquipos() {
   if (!Array.isArray(TALL)) return [];
@@ -1318,14 +1324,91 @@ function ocupHTML() {
   const ocu = c('arriendo') + c('operacion'), dis = c('disponible'), atr = E.filter(x => ptAtr(x.t)).length, tf = c('taller') + c('fuera_servicio');
   const seg = Object.keys(OC_CAT).filter(k => c(k)).map(k => `<div title="${OC_CAT[k][1]}: ${c(k)} (${pc(c(k))}%)" style="width:${c(k) / n * 100}%;background:${OC_CAT[k][2]};height:100%"></div>`).join('');
   const bt = (k, ic, tx, v, col) => `<button type="button" class="ock" data-ock="${k}" style="--c:${col}"><span>${ic} ${tx}</span><b>${v}</b></button>`;
-  return `<div class="oc-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:13px;color:var(--navy)">🏗️ Ocupación de maquinaria pesada</b><span class="cap">${n} equipos</span></div>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:6px 0 5px"><div><div style="font-size:18px;font-weight:800;color:#0b5cad">${pc(ocu)}%</div><div class="cap" style="line-height:1.2">con clientes (${ocu})</div></div><div><div style="font-size:18px;font-weight:800;color:#1e8e3e">${pc(dis)}%</div><div class="cap" style="line-height:1.2">disponible para arriendo (${dis})</div></div><div><div style="font-size:18px;font-weight:800;color:#78909c">${pc(c('interno'))}%</div><div class="cap" style="line-height:1.2">uso interno Terracop (${c('interno')})</div></div><div><div style="font-size:18px;font-weight:800;color:#c27c00">${pc(tf)}%</div><div class="cap" style="line-height:1.2">taller / fuera (${tf})</div></div></div>
-    <div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#e3e9f1">${seg}</div>
-    <div class="oc-bts">${bt('operacion', '🟪', 'En operación', c('operacion'), '#6a1b9a')}${bt('arriendo', '🟦', 'En arriendo', c('arriendo'), '#0b5cad')}${bt('disponible', '🟩', 'Disponibles', dis, '#1e8e3e')}${bt('interno', '⬜', 'Uso interno', c('interno'), '#78909c')}${bt('taller', '🟨', 'En taller', c('taller'), '#c27c00')}${bt('fuera_servicio', '🟥', 'Fuera de servicio', c('fuera_servicio'), '#b3261e')}${bt('atraso', '⏰', 'Atrasados / sin fecha', atr, '#b71c1c')}${bt('', '📋', 'Todos', n, '#455a64')}</div>
+  const op = ocu + c('interno'), mant = tf, pcs = [pc(op), pc(mant), pc(dis)];
+  const td = (v, p, sub, bg, fg, cls, k) => `<td class="${cls || ''}" ${k ? `data-ock="${k}" title="Ver los equipos"` : ''} style="background:${bg};color:${fg}"><div class="ocn">${v}</div>${p != null ? `<div class="ocp">${p}%</div>` : ''}${sub ? `<div class="ocs">${sub}</div>` : ''}</td>`;
+  return `<div class="oc-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:13px;color:var(--navy)">🏗️ Ocupación de maquinaria pesada</b><span class="cap"><a href="#" data-ocx="1" class="noprint">⬇ Excel</a></span></div>
+    <table class="oc-t"><thead><tr><th>N° equipos</th><th>En operación<br><span>arriendo / faena</span></th><th>En mantención<br><span>taller o falla</span></th><th>Disponibles<br><span>buscar negocios</span></th></tr></thead>
+      <tbody><tr>${td(n, null, 'maquinaria pesada', '#f4f7fb', '#1f3864', 'okc', '')}${td(op, pcs[0], `${c('arriendo')} arriendo · ${c('operacion')} faena${c('interno') ? ' · ' + c('interno') + ' interno' : ''}`, '#e8f1fb', '#0b5cad', 'okc', 'opall')}${td(mant, pcs[1], `${c('taller')} taller · ${c('fuera_servicio')} falla`, '#fff4e0', '#a35f00', 'okc', 'mant')}${td(dis, pcs[2], dis ? '¡a buscarles pega!' : '', pcs[2] >= 30 ? '#e53935' : pcs[2] >= 15 ? '#fb8c00' : '#43a047', '#fff', 'okc', 'disponible')}</tr></tbody></table>
+    ${(() => { const S = ocSinEquipo(); return S.length ? `<div class="cap" style="margin-top:5px;color:#b3261e">⚠ ${S.length} arriendo${S.length > 1 ? 's' : ''} vigente${S.length > 1 ? 's' : ''} sin máquina asignada en la app (${S.map(x => esc(x.mand || '')).join(', ')}): no se puede saber qué equipo es. Al asignarlo, cuenta como "En arriendo".</div>` : ''; })()}
+    <div style="display:flex;height:9px;border-radius:5px;overflow:hidden;background:#e3e9f1;margin-top:6px">${seg}</div>
+    <div class="oc-bts">${bt('arriendo', '🟦', 'En arriendo', c('arriendo'), '#0b5cad')}${bt('operacion', '🟪', 'Contrato faena', c('operacion'), '#6a1b9a')}${c('interno') ? bt('interno', '⬜', 'Uso interno', c('interno'), '#78909c') : ''}${bt('disponible', '🟩', 'Disponibles', dis, '#1e8e3e')}${bt('taller', '🟨', 'En taller', c('taller'), '#c27c00')}${bt('fuera_servicio', '🟥', 'Falla / fuera', c('fuera_servicio'), '#b3261e')}${bt('atraso', '⏰', 'Atrasados', atr, '#b71c1c')}${bt('', '📋', 'Todos', n, '#455a64')}</div>
     ${(() => { const V = (TALL || []).filter(t => t.venta === 'en_venta'); if (!V.length) return ''; const tot = V.reduce((s2, t) => s2 + (+t.venta_precio || 0), 0);
-      return `<button type="button" class="ock" data-ock="venta" style="--c:#00796b;margin-top:6px;width:100%;justify-content:space-between"><span>💲 Equipos en venta</span><span><b>${V.length}</b>${tot ? ' · ref. ' + clp(tot) : ''}</span></button>`; })()}
-    <div class="cap" style="margin-top:4px" title="No se cuentan: transporte (camas bajas, tractos, semirremolques), vehículos de movilización (camionetas, buses) ni equipos de servicio (generadores, compresores, motosoldadoras).">Sin transporte, camionetas ni generadores ⓘ</div></div>`;
+      return `<button type="button" class="ock" data-ock="venta" style="--c:#00796b;margin-top:6px;width:100%;justify-content:space-between"><span>💲 Equipos en venta (no se cuentan arriba)</span><span><b>${V.length}</b>${tot ? ' · ref. ' + clp(tot) : ''}</span></button>`; })()}
+    <div class="cap" style="margin-top:4px" title="No se cuentan: transporte (camas bajas, tractos, semirremolques), vehículos de movilización (camionetas, buses) ni equipos de servicio (generadores, compresores, motosoldadoras).">Sin transporte, camionetas ni generadores ⓘ · pinche una cifra para ver los equipos</div></div>`;
 }
+function zipStore(files, type) {
+  const enc = new TextEncoder(), T = zipStore.T || (zipStore.T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })());
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], cen = []; let off = 0;
+  const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  Object.entries(files).forEach(([name, txt]) => {
+    const nb = enc.encode(name), db = txt instanceof Uint8Array ? txt : enc.encode(txt), cr = crc(db);
+    const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(cr), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0)]);
+    parts.push(lh, nb, db);
+    cen.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(cr), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+    off += lh.length + nb.length + db.length;
+  });
+  const cs = cen.reduce((t, b) => t + b.length, 0), n = Object.keys(files).length;
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(n), ...u16(n), ...u32(cs), ...u32(off), ...u16(0)]);
+  return new Blob([...parts, ...cen, end], {type});
+}
+
+function xlsxLibro(hojas) {
+  const X = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const serial = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000 + 25569, nomH = n => X(n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+  const sheetXml = h => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${h.cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w || 16}" customWidth="1"/>`).join('')}</cols><sheetData>`
+    + `<row r="1">${h.cols.map((c, i) => `<c r="${col(i)}1" s="1" t="inlineStr"><is><t xml:space="preserve">${X(c.t)}</t></is></c>`).join('')}</row>`
+    + h.filas.map((r, ri) => `<row r="${ri + 2}">${r.map((v, ci) => { if (v == null || v === '') return ''; const ref = col(ci) + (ri + 2);
+      if (typeof v === 'number' && isFinite(v)) return `<c r="${ref}" s="${Number.isInteger(v) ? 3 : 4}"><v>${v}</v></c>`;
+      if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return `<c r="${ref}" s="2"><v>${serial(v)}</v></c>`;
+      if (typeof v === 'boolean') return `<c r="${ref}" t="inlineStr"><is><t>${v ? 'Sí' : 'No'}</t></is></c>`;
+      let t = typeof v === 'object' ? JSON.stringify(v) : String(v); if (t.length > 32000) t = t.slice(0, 32000) + ' …(recortado)';
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`; }).join('')}</row>`).join('') + `</sheetData><autoFilter ref="A1:${col(Math.max(0, h.cols.length - 1))}${h.filas.length + 1}"/></worksheet>`;
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${nomH(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${hojas.some(h => h.filas.length) ? `<definedNames>${hojas.map((h, i) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${nomH(h.nombre).replace(/'/g, "''")}'!$A$1:$${col(Math.max(0, h.cols.length - 1))}$${h.filas.length + 1}</definedName>`).join('')}</definedNames>` : ''}</workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>'
+      + '<fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>'
+      + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill></fills>'
+      + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>'
+  };
+  hojas.forEach((h, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(h); });
+  return zipStore(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+
+/* --- Excel de equipos para gerencia --- */
+const MARCAS = ['CATERPILLAR', 'CAT', 'KOMATSU', 'JCB', 'KLEMANN', 'MERCEDES', 'MBENZ', 'SCANIA', 'VOLVO', 'JOHN DEERE', 'CASE', 'HYUNDAI', 'DOOSAN', 'BOBCAT', 'SANY', 'XCMG', 'LIEBHERR', 'HITACHI', 'KOBELCO', 'NEW HOLLAND', 'TOYOTA', 'NISSAN', 'MITSUBISHI', 'FORD', 'CHEVROLET', 'IVECO', 'INTERNATIONAL', 'FREIGHTLINER', 'KENWORTH', 'MACK', 'INMESOL', 'EMARESA', 'PRAMAC', 'TREMAC', 'VERGARA', 'METALMOR', 'ATLAS COPCO', 'LINCOLN', 'MILLER', 'DYNAPAC', 'BOMAG', 'SAKAI', 'METSO', 'SANDVIK', 'POWERSCREEN', 'TEREX'];
+function marcaModelo(t) {
+  const m = String(t.modelo || '').trim(), M = m.toUpperCase();
+  const mk = MARCAS.find(b => new RegExp('(^|[^A-Z])' + b.replace(/ /g, '\\s+') + '([^A-Z]|$)').test(M));
+  if (!mk) return [m.split(/\s+/)[0] || '', m.split(/\s+/).slice(1).join(' ')];
+  const marca = mk === 'CAT' ? 'CATERPILLAR' : mk === 'MBENZ' ? 'MERCEDES-BENZ' : mk;
+  return [marca, m.replace(new RegExp(mk.replace(/ /g, '\\s+'), 'i'), '').replace(/\s+/g, ' ').trim()];
+}
+function excelEquipos() {
+  if (!Array.isArray(TALL) || !TALL.length) return alert('Aún no hay datos de equipos.');
+  const hoy = hoyU(), E = ocEquipos(), catDe = {}; E.forEach(x => { catDe[x.t.id] = x; });
+  const sit = t => { const x = catDe[t.id]; if (t.venta === 'en_venta') return 'En venta'; if (x) return OC_CAT[x.cat][1]; return (PTEST[t.estado] || [0, t.estado])[1]; };
+  const donde = t => { const x = catDe[t.id]; return x && x.arr ? (x.arr.mand || '') : t.estado === 'en_uso' ? (t.mandante || t.ubicacion || '') : (t.ubicacion || ''); };
+  const cols = [{t: 'Código', w: 11}, {t: 'Equipo', w: 24}, {t: 'Marca', w: 15}, {t: 'Modelo', w: 22}, {t: 'Año', w: 7}, {t: 'Patente', w: 11}, {t: 'Situación', w: 30}, {t: 'Dónde está / mandante', w: 30}, {t: 'Entró a taller', w: 13}, {t: 'Compromiso taller', w: 14}, {t: 'Alerta / detalle', w: 50}];
+  const fila = t => { const [mc, md] = marcaModelo(t); return [t.cod || t.clave, (t.tipo || '').trim(), mc, md, t.anio || null, t.patente || '', sit(t), donde(t), t.f_salida ? null : t.f_entrada || null, t.f_salida ? null : t.f_compromiso || null, ptAlerta(t, hoy).t]; };
+  const orden = (a, b) => (a.tipo || '').localeCompare(b.tipo || '') || String(a.cod || a.clave).localeCompare(String(b.cod || b.clave));
+  const hojaDe = (nombre, L) => ({nombre, cols, filas: L.slice().sort(orden).map(fila)});
+  const maq = E.map(x => x.t), por = k => E.filter(x => x.cat === k).map(x => x.t);
+  const hojas = [
+    hojaDe('Maquinaria (todos)', maq), hojaDe('Disponibles', por('disponible')), hojaDe('En arriendo', por('arriendo')), hojaDe('En operación', por('operacion')),
+    hojaDe('Uso interno Terracop', por('interno')), hojaDe('En taller', por('taller')), hojaDe('Fuera de servicio', por('fuera_servicio')),
+    hojaDe('En venta', TALL.filter(t => t.venta === 'en_venta')),
+    {nombre: 'Toda la flota', cols: [...cols, {t: 'Clase', w: 22}], filas: TALL.slice().sort(orden).map(t => [...fila(t), t.venta === 'en_venta' ? 'En venta' : ocClase(t)])}];
+  const res = {nombre: 'Resumen', cols: [{t: 'Hoja', w: 28}, {t: 'Equipos', w: 10}], filas: [['Equipos Terracop · ' + pF(hoy), null], ['Maquinaria pesada: sin transporte, vehículos de movilización ni equipos de servicio', null], [null, null], ...hojas.map(h => [h.nombre, h.filas.length])]};
+  const blob = xlsxLibro([res, ...hojas]), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `Equipos Terracop ${hoy}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+}
+
 function ventaLista() {
   const V = (TALL || []).filter(t => t.venta === 'en_venta');
   $('mTitle').textContent = `Equipos en venta (${V.length})`;
@@ -1333,12 +1416,13 @@ function ventaLista() {
   $('modal').hidden = false;
   $('mBody').querySelectorAll('[data-ocq]').forEach(tr => tr.onclick = () => detalleTaller(TALL.find(t => t.id === tr.dataset.ocq)));
 }
+document.addEventListener('click', e => { const x = e.target.closest && e.target.closest('[data-ocx]'); if (x) { e.preventDefault(); excelEquipos(); } });
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ock]'); if (b) { e.preventDefault(); ocLista(b.dataset.ock); } });
 function ocLista(cat) {
   if (cat === 'venta') return ventaLista();
-  const E = ocEquipos().filter(x => !cat || (cat === 'atraso' ? ptAtr(x.t) : x.cat === cat)), hoy = hoyU();
-  const tit = !cat ? 'Toda la maquinaria pesada' : cat === 'atraso' ? 'Maquinaria atrasada en taller o sin fecha' : OC_CAT[cat][1];
-  $('mTitle').textContent = `${tit} (${E.length})`;
+  const E = ocEquipos().filter(x => !cat || (cat === 'atraso' ? ptAtr(x.t) : cat === 'opall' ? ['arriendo', 'operacion', 'interno'].includes(x.cat) : cat === 'mant' ? ['taller', 'fuera_servicio'].includes(x.cat) : x.cat === cat)), hoy = hoyU();
+  const tit = !cat ? 'Toda la maquinaria pesada' : cat === 'atraso' ? 'Maquinaria atrasada en taller o sin fecha' : cat === 'opall' ? 'En operación (arriendo, contrato faena y uso interno)' : cat === 'mant' ? 'En mantención (taller o falla)' : OC_CAT[cat][1];
+  $('mTitle').innerHTML = `${esc(tit)} (${E.length}) <a href="#" data-ocx="1" class="noprint" style="font-size:13px;font-weight:400;margin-left:8px">⬇ Excel de equipos</a>`;
   $('mBody').innerHTML = E.length ? `<div class="tblwrap" style="max-height:65vh;overflow:auto"><table class="pt-tb"><thead><tr><th>Equipo</th><th>Dónde está</th><th>Situación</th></tr></thead><tbody>
     ${E.map(x => { const t = x.t, a = x.arr; return `<tr data-ocq="${esc(t.id)}" style="cursor:pointer"><td><span class="pt-ic">${mqSvg(mqFam((t.tipo || '') + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="cap">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td>
       <td>${a ? ptLogo(a.mand) + esc(a.mand || '') : t.estado === 'en_uso' ? ptLogo(t.mandante) + esc(t.mandante || t.ubicacion || '') : esc(t.ubicacion || '')}</td>
