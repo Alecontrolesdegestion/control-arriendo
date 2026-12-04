@@ -1231,6 +1231,7 @@ const PTEST = {disponible: ['🟢', 'Disponible', '#1e8e3e'], en_uso: ['🔵', '
 const ptLoc = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const ptD = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 function ptAlerta(t, hoy) {
+  if (t.venta === 'en_venta') return {n: 'v', t: '💲 En venta' + (t.venta_precio ? ' · ref. ' + clp(+t.venta_precio) : '')};
   const enT = t.estado === 'taller' || (t.estado === 'fuera_servicio' && t.f_entrada && !t.f_salida);
   if (t.estado === 'disponible') return {n: 'v', t: /vi[ñn]ita|base/i.test(t.ubicacion || '') || !t.ubicacion ? 'Disponible en base central · buscarle arriendo' : 'Disponible · ' + t.ubicacion};
   if (t.estado === 'en_uso') return ocInterno(t) ? {n: 'b', t: 'En uso por Terracop (' + (t.ubicacion || 'Viñita') + ')'} : {n: 'b', t: 'En operación' + (t.mandante ? ': ' + t.mandante : '')};
@@ -1245,7 +1246,7 @@ function ptAlerta(t, hoy) {
   return {n: 'a', t: (d <= 2 ? `Por salir: ${d === 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' d'}` : `En mantención · sale ${pF(t.f_compromiso)} (${d} d)`) + rp + dt};
 }
 const ptChip = a => `<span class="chip" style="white-space:normal;background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', b: '#e3eefb'}[a.n]};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', b: '#0b4f9c'}[a.n]}">${esc(a.t)}</span>`;
-const ptAtr = t => ptAlerta(t, hoyU()).n === 'r' && ['taller', 'fuera_servicio'].includes(t.estado);
+const ptAtr = t => !t.venta && ptAlerta(t, hoyU()).n === 'r' && ['taller', 'fuera_servicio'].includes(t.estado);
 function ptLogo(nombre) {
   if (!nombre) return ''; const n = nombre.toLowerCase(), L = [];
   (GEST || []).forEach(l => { if (l.logo && l.mand) L.push([l.mand, l.logo]); });
@@ -1307,7 +1308,7 @@ const OC_CAT = {arriendo: ['🟦', 'En arriendo', '#0b5cad'], operacion: ['🟪'
 function ocEquipos() {
   if (!Array.isArray(TALL)) return [];
   const A = ocPatsArr();
-  return TALL.filter(t => ocClase(t) === 'Maquinaria').map(t => { const a = ocArrDe(t, A);
+  return TALL.filter(t => ocClase(t) === 'Maquinaria' && !t.venta).map(t => { const a = ocArrDe(t, A);
     const cat = a ? 'arriendo' : t.estado === 'en_uso' ? (ocInterno(t) ? 'interno' : 'operacion') : t.estado === 'disponible' ? 'disponible' : t.estado === 'taller' ? 'taller' : 'fuera_servicio';
     return {t, cat, arr: a}; });
 }
@@ -1321,10 +1322,20 @@ function ocupHTML() {
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:6px 0 5px"><div><div style="font-size:18px;font-weight:800;color:#0b5cad">${pc(ocu)}%</div><div class="cap" style="line-height:1.2">con clientes (${ocu})</div></div><div><div style="font-size:18px;font-weight:800;color:#1e8e3e">${pc(dis)}%</div><div class="cap" style="line-height:1.2">disponible para arriendo (${dis})</div></div><div><div style="font-size:18px;font-weight:800;color:#78909c">${pc(c('interno'))}%</div><div class="cap" style="line-height:1.2">uso interno Terracop (${c('interno')})</div></div><div><div style="font-size:18px;font-weight:800;color:#c27c00">${pc(tf)}%</div><div class="cap" style="line-height:1.2">taller / fuera (${tf})</div></div></div>
     <div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#e3e9f1">${seg}</div>
     <div class="oc-bts">${bt('operacion', '🟪', 'En operación', c('operacion'), '#6a1b9a')}${bt('arriendo', '🟦', 'En arriendo', c('arriendo'), '#0b5cad')}${bt('disponible', '🟩', 'Disponibles', dis, '#1e8e3e')}${bt('interno', '⬜', 'Uso interno', c('interno'), '#78909c')}${bt('taller', '🟨', 'En taller', c('taller'), '#c27c00')}${bt('fuera_servicio', '🟥', 'Fuera de servicio', c('fuera_servicio'), '#b3261e')}${bt('atraso', '⏰', 'Atrasados / sin fecha', atr, '#b71c1c')}${bt('', '📋', 'Todos', n, '#455a64')}</div>
+    ${(() => { const V = (TALL || []).filter(t => t.venta === 'en_venta'); if (!V.length) return ''; const tot = V.reduce((s2, t) => s2 + (+t.venta_precio || 0), 0);
+      return `<button type="button" class="ock" data-ock="venta" style="--c:#00796b;margin-top:6px;width:100%;justify-content:space-between"><span>💲 Equipos en venta</span><span><b>${V.length}</b>${tot ? ' · ref. ' + clp(tot) : ''}</span></button>`; })()}
     <div class="cap" style="margin-top:4px" title="No se cuentan: transporte (camas bajas, tractos, semirremolques), vehículos de movilización (camionetas, buses) ni equipos de servicio (generadores, compresores, motosoldadoras).">Sin transporte, camionetas ni generadores ⓘ</div></div>`;
+}
+function ventaLista() {
+  const V = (TALL || []).filter(t => t.venta === 'en_venta');
+  $('mTitle').textContent = `Equipos en venta (${V.length})`;
+  $('mBody').innerHTML = `<div class="tblwrap"><table class="pt-tb"><thead><tr><th>Equipo</th><th>En venta desde</th><th class="n">Precio ref.</th><th>Nota</th></tr></thead><tbody>${V.map(t => `<tr data-ocq="${esc(t.id)}" style="cursor:pointer"><td><span class="pt-ic">${mqSvg(mqFam((t.tipo || '') + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="cap">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td><td>${pF(t.venta_fecha)}</td><td class="n">${t.venta_precio ? clp(+t.venta_precio) : '—'}</td><td>${esc(t.venta_nota || '')}</td></tr>`).join('')}</tbody></table></div><p class="cap">No se cuentan en la ocupación de maquinaria. Cuando se venden, desaparecen de las listas.</p>`;
+  $('modal').hidden = false;
+  $('mBody').querySelectorAll('[data-ocq]').forEach(tr => tr.onclick = () => detalleTaller(TALL.find(t => t.id === tr.dataset.ocq)));
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ock]'); if (b) { e.preventDefault(); ocLista(b.dataset.ock); } });
 function ocLista(cat) {
+  if (cat === 'venta') return ventaLista();
   const E = ocEquipos().filter(x => !cat || (cat === 'atraso' ? ptAtr(x.t) : x.cat === cat)), hoy = hoyU();
   const tit = !cat ? 'Toda la maquinaria pesada' : cat === 'atraso' ? 'Maquinaria atrasada en taller o sin fecha' : OC_CAT[cat][1];
   $('mTitle').textContent = `${tit} (${E.length})`;
@@ -1375,7 +1386,7 @@ async function loadLive() {
     renderGestion();
     try { UBIC = await api('rpc/ubicacion_maquinaria', {method: 'POST', body: '{}'}); } catch (e) { if (e.message === 'SESSION') throw e; UBIC = null; }
     renderUbic(); try { renderGestion(); } catch (e) {} try { renderResumen(); } catch (e) {}
-    try { TALL = await api('taller_equipos?select=*&order=item.asc.nullslast,clave.asc'); } catch (e) { if (e.message === 'SESSION') throw e; TALL = null; }
+    try { TALL = await api('taller_equipos?select=*&order=item.asc.nullslast,clave.asc'); if (Array.isArray(TALL)) TALL = TALL.filter(t => t.venta !== 'vendido'); } catch (e) { if (e.message === 'SESSION') throw e; TALL = null; }
     try { THIST = await api('taller_historial?select=*&order=f_entrada.desc'); } catch (e) { if (e.message === 'SESSION') throw e; THIST = null; }
     try { await api('rpc/registrar_incumplimientos', {method: 'POST', body: '{}'}); INC = await api('lic_incumplimientos?select=*&order=fecha_limite.desc,id.desc'); } catch (e) { if (e.message === 'SESSION') throw e; INC = null; }
     try { renderGestion(); } catch (e) {}

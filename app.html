@@ -417,7 +417,7 @@ async function go() {
     if (TALLER_ONLY) { if (h !== 'taller') { location.hash = 'taller'; return; } return vTaller(); }
     ({taller: vTaller, inicio: vInicio, cotizar: vCotizaciones, gestion: vGestion, ubicacion: vUbicacion, proyeccion: vProyeccion, arriendos: vArriendos, flota: vFlota, catalogo: vCatalogo, mandantes: vMandantes}[h] || vInicio)();
   } catch (e) { v.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
-  try { const nT = (D.taller || []).filter(t => ['taller', 'fuera_servicio'].includes(t.estado) && !t.f_salida && alertaTaller(t).n === 'r').length, aT = document.querySelector('#nav a[data-v="taller"]');
+  try { const nT = (D.taller || []).filter(t => !t.venta && ['taller', 'fuera_servicio'].includes(t.estado) && !t.f_salida && alertaTaller(t).n === 'r').length, aT = document.querySelector('#nav a[data-v="taller"]');
     if (aT) aT.innerHTML = '🔧 Taller' + (nT ? `<span class="cnt">${nT}</span>` : ''); } catch (e) {}
   if (TALLER_ONLY) return;
   const n = alertas().filter(x => x.lv === 'red' || x.lv === 'orange').length;
@@ -3119,23 +3119,23 @@ function revisarDatos() {
   const L = (D.licitaciones || []).filter(l => !esPruebaLic(l)), m$ = v => clp(+v || 0), totL = l => +(l.monto_total || l.monto_adjudicado || l.monto_oferta || 0);
   const grp = (arr, f) => arr.reduce((o, x) => { const k = f(x); if (k != null && k !== '') (o[k] = o[k] || []).push(x); return o; }, {});
   // registro comercial
-  Object.entries(grp(L, l => l.codigo)).filter(([, a]) => a.length > 1).forEach(([c, a]) => add('cod:' + c, 'Código repetido en Gestión', c, a.map(l => `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 40)} · ${m$(totL(l))}`).join(' | '), {lic: a[0].id}));
+  Object.entries(grp(L, l => l.codigo)).filter(([, a]) => a.length > 1).forEach(([c, a]) => add('cod:' + c, 'Código repetido en Gestión', c, a.map(l => `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 40)} · ${clp(totL(l))}`).join(' | '), {lic: a[0].id}));
   const perId = l => ((l.notas || '').match(/\[per:([^\]]+)\]/) || [])[1] || null;
   // duplicado = mismo mandante, mismo monto y mismo servicio (las prórrogas de distintos períodos/máquinas no son duplicados)
   Object.values(grp(L.filter(l => totL(l) > 0), l => normTxt(l.mandante || '').split(' ')[0] + '|' + totL(l) + '|' + (perId(l) ? 'per:' + perId(l) : normTxt(l.proyecto || '').slice(0, 60)))).filter(a => a.length > 1)
-    .forEach(a => add('dup:' + a.map(l => l.id).sort().join(','), 'Posible oferta duplicada (mismo mandante y monto)', a.map(l => l.codigo || 's/código').join(', '), `${a[0].mandante || ''} · ${m$(totL(a[0]))} · ${a.map(l => (l.proyecto || '').slice(0, 35)).join(' | ')}`, {lic: a[0].id}));
+    .forEach(a => add('dup:' + a.map(l => l.id).sort().join(','), 'Posible oferta duplicada (mismo mandante y monto)', a.map(l => l.codigo || 's/código').join(', '), `${a[0].mandante || ''} · ${clp(totL(a[0]))} · ${a.map(l => (l.proyecto || '').slice(0, 35)).join(' | ')}`, {lic: a[0].id}));
   L.filter(l => l.estado === 'adjudicada' && (!l.fecha_adjudicacion || !totL(l))).forEach(l => add('adj:' + l.id, 'Adjudicada sin fecha o sin monto', l.codigo || 's/código', `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 50)}${!l.fecha_adjudicacion ? ' · SIN FECHA' : ''}${!totL(l) ? ' · SIN MONTO' : ''}`, {lic: l.id}));
-  L.filter(l => l.monto_total != null && l.monto_adjudicado != null && +l.monto_total < +l.monto_adjudicado).forEach(l => add('tot:' + l.id, 'Total con prórrogas menor que el adjudicado', l.codigo || 's/código', `adjudicado ${m$(l.monto_adjudicado)} · total ${m$(l.monto_total)}`, {lic: l.id}));
+  L.filter(l => l.monto_total != null && l.monto_adjudicado != null && +l.monto_total < +l.monto_adjudicado).forEach(l => add('tot:' + l.id, 'Total con prórrogas menor que el adjudicado', l.codigo || 's/código', `adjudicado ${clp(l.monto_adjudicado)} · total ${clp(l.monto_total)}`, {lic: l.id}));
   if (D.hasLinea) L.filter(l => (l.linea === 'maquinaria') !== !!l.es_arriendo).forEach(l => add('lin:' + l.id, 'Línea de negocio no calza con "es arriendo"', l.codigo || 's/código', `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 45)}`, {lic: l.id}));
   const prApp = L.filter(l => /\[per:/.test(l.notas || ''));
-  Object.entries(grp(prApp, l => (l.notas.match(/\[per:([^\]]+)\]/) || [])[1])).filter(([, a]) => a.length > 1).forEach(([p, a]) => add('per2:' + p, 'Prórroga registrada dos veces como venta', a.map(l => l.codigo).join(', '), a.map(l => m$(totL(l))).join(' + '), {lic: a[1].id}));
+  Object.entries(grp(prApp, l => (l.notas.match(/\[per:([^\]]+)\]/) || [])[1])).filter(([, a]) => a.length > 1).forEach(([p, a]) => add('per2:' + p, 'Prórroga registrada dos veces como venta', a.map(l => l.codigo).join(', '), a.map(l => clp(totL(l))).join(' + '), {lic: a[1].id}));
   // doble conteo de prórrogas: el total del Excel no debe incluir prórrogas que ya se registraron como venta desde la app
   L.filter(l => (l.origen || 'excel') === 'excel' && l.estado === 'adjudicada' && l.codigo).forEach(l => {
     const a = D.arriendos.find(x => String(x.cotizacion || '').split(/[\s_]/)[0] === String(l.codigo)); if (!a) return;   // sin arriendo enlazado no se puede comparar
     const prs = calc(a).pers.filter(p => p.tipo === 'prorroga'), enApp = prs.filter(p => licDePeriodo(p)), fuera = prs.filter(p => !licDePeriodo(p));
     if (!enApp.length) return;
     const esperado = (+l.monto_adjudicado || 0) + fuera.reduce((t, p) => t + (+p.cantidad || 0) * (+p.tarifa || 0), 0), dif = totL(l) - esperado;
-    if (dif > 1000) add('xls:' + l.id + ':' + Math.round(totL(l)), 'Prórroga contada dos veces (total del Excel + registro de la app)', l.codigo, `${l.mandante || ''} · total ${m$(totL(l))}; debería ser ${m$(esperado)} (adjudicado + prórrogas no registradas en la app). Sobran ${m$(dif)}: corresponden a ${enApp.map(p => 'período ' + p.n).join(', ')}, ya registrado(s) aparte.`, {lic: l.id});
+    if (dif > 1000) add('xls:' + l.id + ':' + Math.round(totL(l)), 'Prórroga contada dos veces (total del Excel + registro de la app)', l.codigo, `${l.mandante || ''} · total ${clp(totL(l))}; debería ser ${clp(esperado)} (adjudicado + prórrogas no registradas en la app). Sobran ${clp(dif)}: corresponden a ${enApp.map(p => 'período ' + p.n).join(', ')}, ya registrado(s) aparte.`, {lic: l.id});
   });
   // arriendos
   D.arriendos.filter(a => !esPruebaArr(a)).forEach(a => {
@@ -3146,10 +3146,10 @@ function revisarDatos() {
     c.edps.forEach((e, i) => c.edps.slice(i + 1).forEach(f => { if (e.desde && f.desde && e.hasta && f.desde <= e.hasta && e.desde <= (f.hasta || f.desde))
       add(`ec:${e.id}:${f.id}:${e.desde}${e.hasta}${f.desde}${f.hasta}`, 'EDP con fechas que se cruzan (posible cobro doble)', nom, `EDP N° ${e.n} (${txtRango(e)}) y EDP N° ${f.n} (${txtRango(f)})`, {arr: a.id, tab: 'edp'}); }));
     c.edps.forEach(e => { const p = c.pers.filter(q => q.desde && q.desde <= (e.desde || e.hasta || '')).pop();
-      if (e.tarifa != null && p && p.tarifa != null && Math.abs(e.tarifa - p.tarifa) > 1 && a.modalidad !== 'global') add(`et:${e.id}:${e.tarifa}:${p.tarifa}`, 'EDP con tarifa distinta a la de su período', nom, `EDP N° ${e.n} a ${m$(e.tarifa)} · período ${p.n} a ${m$(p.tarifa)} (${e.estado})`, {arr: a.id, tab: 'edp'}); });
+      if (e.tarifa != null && p && p.tarifa != null && Math.abs(e.tarifa - p.tarifa) > 1 && a.modalidad !== 'global') add(`et:${e.id}:${e.tarifa}:${p.tarifa}`, 'EDP con tarifa distinta a la de su período', nom, `EDP N° ${e.n} a ${clp(e.tarifa)} · período ${p.n} a ${clp(p.tarifa)} (${e.estado})`, {arr: a.id, tab: 'edp'}); });
     const up = c.pers[c.pers.length - 1];
     if (['palabra', 'con_oc'].includes(a.estado) && up && up.tarifa != null && a.tarifa != null && Math.abs(a.tarifa - up.tarifa) > 1 && a.modalidad !== 'global')
-      add(`at:${a.id}:${a.tarifa}:${up.tarifa}`, 'Tarifa del arriendo distinta a la de su último período', nom, `arriendo ${m$(a.tarifa)} · último período (${up.n}) ${m$(up.tarifa)}. El próximo EDP saldría con la tarifa del arriendo.`, {arr: a.id, edit: true});
+      add(`at:${a.id}:${a.tarifa}:${up.tarifa}`, 'Tarifa del arriendo distinta a la de su último período', nom, `arriendo ${clp(a.tarifa)} · último período (${up.n}) ${clp(up.tarifa)}. El próximo EDP saldría con la tarifa del arriendo.`, {arr: a.id, edit: true});
   });
   // arriendos: identificación del equipo, fechas y montos
   const ACT = D.arriendos.filter(a => !esPruebaArr(a) && a.estado !== 'cotizado'), patDe = a => { const fl = byId('flota', a.flota_id); return ((fl && fl.patente) || '').toUpperCase().replace(/\s/g, ''); };
@@ -3161,7 +3161,7 @@ function revisarDatos() {
     if (otras.length) add(`pt:${a.id}:${pat}:${otras.join(',')}`, 'El nombre del arriendo menciona otra patente', nom, `equipo asignado ${pat}, pero el nombre (descripción) dice ${otras.join(', ')}. Si el equipo asignado es el correcto, corrija el texto de la descripción en "Editar".`, {arr: a.id, edit: 1});
     const p1 = c.pers.find(p => p.desde);
     if (p1 && a.fecha_inicio && Math.abs(days(a.fecha_inicio, p1.desde)) > 2) add(`ip:${a.id}:${a.fecha_inicio}:${p1.desde}`, 'Inicio del arriendo distinto al inicio del primer período', nom, `arriendo inicia ${fd(a.fecha_inicio)} · período ${p1.n} inicia ${fd(p1.desde)}`, {arr: a.id, edit: 1});
-    c.pers.filter(p => !(+p.cantidad > 0) || !(+p.tarifa > 0)).forEach(p => add(`p0:${p.id}:${p.cantidad}:${p.tarifa}`, 'Período sin cantidad o sin tarifa (vende $0)', nom, `período ${p.n}: cantidad ${p.cantidad ?? '—'} · tarifa ${p.tarifa != null ? m$(p.tarifa) : '—'}`, {arr: a.id, tab: 'per'}));
+    c.pers.filter(p => !(+p.cantidad > 0) || !(+p.tarifa > 0)).forEach(p => add(`p0:${p.id}:${p.cantidad}:${p.tarifa}`, 'Período sin cantidad o sin tarifa (vende $0)', nom, `período ${p.n}: cantidad ${p.cantidad ?? '—'} · tarifa ${p.tarifa != null ? clp(p.tarifa) : '—'}`, {arr: a.id, tab: 'per'}));
     if (a.modalidad === 'hora' && ['palabra', 'con_oc'].includes(a.estado)) c.pers.filter(p => +p.cantidad >= 270 && p.desde && p.hasta).forEach(p => {
       const esp = addDays(p.desde, Math.round(+p.cantidad / 180 * 30) - 1); if (days(p.hasta, esp) > 10) add(`hf:${p.id}:${p.hasta}`, '"Hasta" del período no calza con sus horas', nom, `período ${p.n}: ${nf(p.cantidad)} h ≈ ${Math.round(+p.cantidad / 180)} meses (hasta ~${fd(esp)}), pero dice hasta ${fd(p.hasta)}. El panel ya reparte por horas; corrija la fecha para que Ubicación muestre el término real.`, {arr: a.id, tab: 'per'}); });
   });
@@ -3280,6 +3280,8 @@ const fLoc = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFu
 const tDias = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 function alertaTaller(t, hoy) {   // misma lógica que la columna "Cumplimiento / Alerta" del Excel de don Juan
   hoy = hoy || todayISO();
+  if (t.venta === 'vendido') return {n: 'v', txt: '🏷️ Vendido el ' + fd(t.venta_fecha)};
+  if (t.venta === 'en_venta') return {n: 'v', txt: '💲 En venta desde ' + fd(t.venta_fecha) + (t.venta_precio ? ' · ref. ' + clp(t.venta_precio) : '')};
   const taller = t.estado === 'taller' || (t.estado === 'fuera_servicio' && t.f_entrada && !t.f_salida);
   if (t.estado === 'disponible') return {n: 'v', txt: /vi[ñn]ita|base/i.test(t.ubicacion || '') || !t.ubicacion ? 'Disponible en base central · buscarle arriendo' : 'Disponible · ' + t.ubicacion};
   if (t.estado === 'en_uso') return /vi[ñn]ita|base central|terracop|administraci|gerencia|proyectos/i.test(`${t.ubicacion || ''} ${t.mandante || ''}`) && !/cover|fenix|alerce|kinross|enami|codelco|minera|mandante/i.test(t.mandante || '') ? {n: 'b', txt: 'En uso por Terracop (' + (t.ubicacion || 'Viñita') + ')'} : {n: 'b', txt: 'En operación' + (t.mandante ? ': ' + t.mandante : '')};
@@ -3296,7 +3298,7 @@ function alertaTaller(t, hoy) {   // misma lógica que la columna "Cumplimiento 
 }
 const tChip = a => `<span class="chip" style="white-space:normal;background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', b: '#e3eefb'}[a.n]};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', b: '#0b4f9c'}[a.n]}">${esc(a.txt)}</span>`;
 const tEst = e => { const x = TEST[e] || ['', e, '#666']; return `<span class="chip" style="background:${x[2]}1a;color:${x[2]};border:1px solid ${x[2]}55;white-space:nowrap">${x[0]} ${x[1]}</span>`; };
-const tAtrasado = t => { const a = alertaTaller(t); return a.n === 'r' && (t.estado === 'taller' || t.estado === 'fuera_servicio'); };
+const tAtrasado = t => { if (t.venta) return false; const a = alertaTaller(t); return a.n === 'r' && (t.estado === 'taller' || t.estado === 'fuera_servicio'); };
 function tLogo(nombre) {   // logo del mandante (Mandantes de la app) a partir del texto "FG COVER (Fenix Gold)", "ALERCE…"
   if (!nombre || !D.mandantes) return '';
   const n = nombre.toLowerCase(), m = D.mandantes.find(x => x.logo && (x.nombre || '').toLowerCase().split(/[\s,.()&-]+/).filter(w => w.length >= 4 && !['minera', 'compañía', 'compania', 'servicios', 'ingeniería', 'ingenieria', 'construcción', 'construccion', 'sociedad', 'limitada'].includes(w)).some(w => n.includes(w)));
@@ -3304,7 +3306,7 @@ function tLogo(nombre) {   // logo del mandante (Mandantes de la app) a partir d
 }
 const tConFlota = t => { if (t.anio || !D.flota) return t; const f = D.flota.find(x => (x.codigo && t.cod && x.codigo.toUpperCase() === t.cod.toUpperCase()) || (x.patente && t.patente && x.patente.toUpperCase() === t.patente.toUpperCase())); return f && f.anio ? {...t, anio: f.anio} : t; };
 function tCruce(L) {   // diferencias entre lo que dice el taller y los arriendos vigentes de la app (solo administrador)
-  if (TALLER_ONLY || !D.arriendos) return [];
+  if (TALLER_ONLY || !D.arriendos) return []; L = L.filter(t => t.venta !== 'vendido');
   const out = [], kw = s => String(s || '').toLowerCase().split(/[\s,.()&-]+/).filter(w => w.length >= 4 && !['minera', 'compañía', 'servicios', 'ingeniería', 'construcción', 'base', 'central'].includes(w));
   D.arriendos.filter(a => ['palabra', 'con_oc'].includes(a.estado) && !esPruebaArr(a)).forEach(a => {
     const f = a.flota_id ? byId('flota', a.flota_id) : null, pat = ((f && f.patente) || (String(a.descripcion || '').match(/\(([A-Z]{4}-?\d{2})\)/) || [])[1] || '').toUpperCase(); if (!pat) return;
@@ -3318,9 +3320,10 @@ function tCruce(L) {   // diferencias entre lo que dice el taller y los arriendo
 function vTaller() {
   const v = $('view'), hoy = todayISO();
   if (D.sinTaller) { v.innerHTML = '<div class="msg err">Falta crear la tabla en Supabase: ejecute el script <b>sql/29_taller_equipos.sql</b>.</div>'; return; }
-  const L = (D.taller || []).map(tConFlota), cnt = k => !k ? L.length : k === 'atraso' ? L.filter(tAtrasado).length : L.filter(t => t.estado === k).length;
+  const TODOS = (D.taller || []).map(tConFlota), vend = TODOS.filter(t => t.venta === 'vendido'), L = TF.est === 'vendido' ? vend : TODOS.filter(t => t.venta !== 'vendido');
+  const cnt = k => !k ? L.length : k === 'atraso' ? L.filter(tAtrasado).length : k === 'en_venta' ? TODOS.filter(t => t.venta === 'en_venta').length : k === 'vendido' ? vend.length : L.filter(t => t.estado === k).length;
   const tipos = [...new Set(L.map(t => (t.tipo || '').trim().toUpperCase()).filter(Boolean))].sort();
-  const vis = L.filter(t => (!TF.est || (TF.est === 'atraso' ? tAtrasado(t) : t.estado === TF.est)) && (!TF.tipo || (t.tipo || '').trim().toUpperCase() === TF.tipo)
+  const vis = L.filter(t => (!TF.est || TF.est === 'vendido' || (TF.est === 'atraso' ? tAtrasado(t) : TF.est === 'en_venta' ? t.venta === 'en_venta' : t.estado === TF.est)) && (!TF.tipo || (t.tipo || '').trim().toUpperCase() === TF.tipo)
     && (!TF.q || [t.cod, t.patente, t.tipo, t.modelo, t.ubicacion, t.mandante, t.destino].join(' ').toLowerCase().includes(TF.q.toLowerCase())));
   const kp = (k, ic, t, c) => `<button class="tk ${TF.est === k ? 'on' : ''}" data-tk="${k}" style="--c:${c}"><span>${ic} ${t}</span><b>${cnt(k)}</b></button>`;
   v.innerHTML = `<style>.tk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border:1px solid #d6e0ec;border-left:4px solid var(--c);border-radius:10px;background:#fff;cursor:pointer;min-width:130px;font-size:12.5px}.tk b{font-size:20px;color:var(--c)}.tk.on{background:#eef5fd;box-shadow:0 0 0 2px var(--c) inset}
@@ -3328,15 +3331,15 @@ function vTaller() {
     @media (max-width:720px){.tk{min-width:46%;flex:1 1 46%}.tt-tb thead{display:none}.tt-tb,.tt-tb tbody,.tt-tb tr,.tt-tb td{display:block;width:100%!important}.tt-tb tr{border:1px solid #dbe4ef;border-radius:10px;margin-bottom:8px;background:#fff;padding:4px 2px}.tt-tb td{padding:3px 8px}.tt-tb td:empty{display:none}}</style>
   <div class="row" style="margin-bottom:8px"><div><h2 style="margin:0">🔧 Taller y estado de equipos</h2><div class="small muted">Lo actualizan don Juan Martínez (planificación) y José Hidalgo (jefe de taller), y lo ve gerencia en el panel. Pinche un equipo para actualizarlo.</div></div><span class="sp"></span>
     ${D.tallerHist && !TALLER_ONLY ? '<button id="tHist">📋 Historial de mantenciones</button>' : ''}${!TALLER_ONLY ? '<button id="tBit">🕵 Bitácora</button>' : ''}<button class="pri" id="tNew">＋ Equipo</button></div>
-  ${(() => { const A = L.map(t => ({t, a: alertaTaller(t, hoy)})).filter(x => ['taller', 'fuera_servicio'].includes(x.t.estado) && !x.t.f_salida && (x.a.n === 'r' || /Por salir/.test(x.a.txt))).sort((x, y) => (x.a.n === 'r' ? 0 : 1) - (y.a.n === 'r' ? 0 : 1));
+  ${(() => { const A = L.filter(t => !t.venta).map(t => ({t, a: alertaTaller(t, hoy)})).filter(x => ['taller', 'fuera_servicio'].includes(x.t.estado) && !x.t.f_salida && (x.a.n === 'r' || /Por salir/.test(x.a.txt))).sort((x, y) => (x.a.n === 'r' ? 0 : 1) - (y.a.n === 'r' ? 0 : 1));
     return A.length ? `<div class="card" style="border-left:4px solid #b71c1c;padding:10px 12px"><b>🔔 Alarmas de taller (${A.length})</b><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${A.map(x => `<div class="tal" data-tq="${x.t.id}" style="cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="min-width:150px">${esc(x.t.cod || x.t.clave)} · ${esc(x.t.patente || '')}</b>${tChip(x.a)}</div>`).join('')}</div></div>` : ''; })()}
-  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${kp('disponible', '🟢', 'Disponibles', '#1e8e3e')}${kp('en_uso', '🔵', 'En operación', '#0b5cad')}${kp('taller', '🟡', 'En taller', '#b26a00')}${kp('fuera_servicio', '🔴', 'Fuera de servicio', '#b3261e')}${kp('atraso', '⏰', 'Atrasados / sin fecha', '#b71c1c')}${kp('', '📋', 'Todos', '#455a64')}</div>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${kp('disponible', '🟢', 'Disponibles', '#1e8e3e')}${kp('en_uso', '🔵', 'En operación', '#0b5cad')}${kp('taller', '🟡', 'En taller', '#b26a00')}${kp('fuera_servicio', '🔴', 'Fuera de servicio', '#b3261e')}${kp('atraso', '⏰', 'Atrasados / sin fecha', '#b71c1c')}${kp('', '📋', 'Todos', '#455a64')}${cnt('en_venta') ? kp('en_venta', '💲', 'En venta', '#00796b') : ''}${!TALLER_ONLY && vend.length ? kp('vendido', '🏷️', 'Vendidos', '#757575') : ''}</div>
   ${(() => { const X = tCruce(L); return X.length ? `<div class="card" style="border-left:4px solid #e65100"><b>⚠ Diferencias con Arriendos (${X.length})</b> <span class="small muted">— revisar con don Juan cuál dato es el correcto</span>
     <ul style="margin:6px 0 0 18px;padding:0">${X.map(x => `<li class="small" style="margin:3px 0"><b>${esc(x.t.cod || x.t.clave)} · ${esc(x.t.patente || '')}</b>: ${x.txt} <a href="#a-${x.a.id}">Ver arriendo</a></li>`).join('')}</ul></div>` : ''; })()}
   <div class="card"><div class="row" style="gap:8px;margin-bottom:8px"><input id="tQ" placeholder="Buscar patente, código, modelo, faena…" value="${esc(TF.q)}" style="max-width:280px"><select id="tTi" style="width:auto"><option value="">Todos los tipos</option>${tipos.map(x => `<option ${TF.tipo === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${vis.length} de ${L.length} equipos</span></div>
   ${L.length ? `<div class="tw" style="max-height:66vh;overflow:auto"><table class="tt-tb"><thead><tr><th style="width:21%">Equipo</th><th style="width:13%">Estado</th><th style="width:20%">Dónde está</th><th style="width:16%">Taller</th><th style="width:30%">Alerta / próximo paso</th></tr></thead><tbody>
     ${vis.map(t => `<tr data-tq="${t.id}"><td><span class="tt-ic">${mqSvg(mqFam(t.tipo + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="small muted">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td>
-      <td>${tEst(t.estado)}</td><td>${t.estado === 'en_uso' ? tLogo(t.mandante) : ''}${esc(t.estado === 'en_uso' ? t.mandante || t.ubicacion || '' : t.ubicacion || '')}${t.estado !== 'en_uso' && t.mandante ? `<div class="small muted">Asignado: ${esc(t.mandante)}</div>` : ''}</td>
+      <td>${t.venta === 'vendido' ? '<span class="chip" style="background:#eee;color:#555">🏷️ Vendido</span>' : tEst(t.estado)}${t.venta === 'en_venta' ? '<div style="margin-top:3px"><span class="chip" style="background:#e0f2f1;color:#00695c">💲 En venta</span></div>' : ''}</td><td>${t.estado === 'en_uso' ? tLogo(t.mandante) : ''}${esc(t.estado === 'en_uso' ? t.mandante || t.ubicacion || '' : t.ubicacion || '')}${t.estado !== 'en_uso' && t.mandante ? `<div class="small muted">Asignado: ${esc(t.mandante)}</div>` : ''}</td>
       <td class="small">${t.f_entrada ? 'Entró ' + fd(t.f_entrada) : '—'}${t.f_compromiso ? '<br>Compromiso ' + fd(t.f_compromiso) : ''}${t.f_salida ? '<br>Salió ' + fd(t.f_salida) : ''}</td>
       <td>${tChip(alertaTaller(t, hoy))}${t.destino ? `<div class="small" style="margin-top:3px">➡ ${esc(t.destino)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sin equipos con este filtro.</td></tr>'}
   </tbody></table></div>` : '<div class="msg info">Aún no hay equipos. Ejecute en Supabase el script <b>sql/29_taller_equipos.sql</b>, que carga los equipos de la planilla.</div>'}
@@ -3376,12 +3379,25 @@ function formTaller(t) {
     <datalist id="dlUb">${opts('ubicacion')}</datalist><datalist id="dlMa">${opts('mandante')}</datalist><datalist id="dlDe">${DEST.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     ${!nuevo && D.tallerHist && !TALLER_ONLY ? (() => { const H = histDe(t); return `<details style="margin-top:10px" ${H.length ? '' : ''}><summary class="small" style="cursor:pointer"><b>📋 Historial de mantenciones (${H.length})</b></summary>
       ${H.length ? `<div class="tw" style="max-height:30vh;overflow:auto;margin-top:6px"><table><thead>${histHead(false)}</thead><tbody>${histFilas(H, false)}</tbody></table></div><button type="button" class="sm" id="tHPdf" style="margin-top:6px">📄 PDF del historial de este equipo</button>` : '<div class="small muted" style="margin-top:4px">Aún sin registros. Se agrega uno cada vez que se registra la salida de taller.</div>'}</details>`; })() : ''}
+    ${!nuevo && !TALLER_ONLY && 'venta' in t ? `<div style="margin-top:10px;padding:8px 10px;border:1px dashed #9ccfc8;border-radius:8px;background:#f4fbfa"><b class="small">💲 Venta del equipo</b>
+      ${!t.venta ? `<span class="small muted"> · el equipo está en la flota activa.</span> <button type="button" class="sm" id="tVen" style="margin-left:6px">Pasar a venta</button>`
+        : t.venta === 'en_venta' ? `<span class="small"> · <b style="color:#00695c">En venta</b> desde ${fd(t.venta_fecha)}${t.venta_precio ? ' · precio ref. ' + clp(t.venta_precio) : ''}${t.venta_nota ? ' · ' + esc(t.venta_nota) : ''}</span><div style="margin-top:5px"><button type="button" class="sm pri" id="tVendido">✅ Marcar vendido</button> <button type="button" class="sm" id="tVenX">↩ Quitar de venta</button></div>`
+        : `<span class="small"> · <b>Vendido</b> el ${fd(t.venta_fecha)}${t.venta_precio ? ' en ' + clp(t.venta_precio) : ''}${t.venta_nota ? ' · ' + esc(t.venta_nota) : ''}</span> <button type="button" class="sm" id="tVenX" style="margin-left:6px">↩ Deshacer venta</button>`}
+      <div class="small muted" style="margin-top:3px">Los equipos en venta salen de la ocupación de maquinaria del panel y aparecen en "Equipos en venta". Los vendidos desaparecen de todas las listas.</div></div>` : ''}
     ${!nuevo && t.actualizado ? `<div class="small muted" style="margin-top:6px">Última actualización: ${fd(fLoc(t.actualizado))}${t.actualizado_por ? ' por ' + esc(t.actualizado_por) : ''}</div>` : ''}
     <div class="mf">${!nuevo && !TALLER_ONLY ? '<button class="dan" id="tDel">Eliminar</button><button class="sm" id="tBitE" type="button">🕵 Cambios de este equipo</button>' : ''}<span class="sp"></span><button id="tCan">Cancelar</button><button class="pri" id="tOk">Guardar</button></div>`);
   $('tEnt').onclick = () => { $('tEs').value = 'taller'; $('tFe').value = todayISO(); $('tFs').value = ''; $('tUb').value = 'TALLER'; };
   $('tSal').onclick = () => { $('tFs').value = todayISO(); const de = val('tDe'); if (/vuelve a/i.test(de)) { $('tEs').value = 'en_uso'; $('tMa').value = de.replace(/^vuelve a\s*/i, ''); $('tUb').value = $('tMa').value; } else { $('tEs').value = 'disponible'; $('tUb').value = 'VIÑITA (Base Central)'; } };
   $('tCan').onclick = closeModal;
   if ($('tBitE')) $('tBitE').onclick = () => verBitacora(t.clave);
+  if ($('tVen')) $('tVen').onclick = () => { const pr = prompt('Precio de referencia de venta (opcional, solo números):', ''); if (pr === null) return; const nt = prompt('Nota (opcional, ej. publicado en…):', '') ;
+    guardarTaller(() => upd('taller_equipos', t.id, {venta: 'en_venta', venta_fecha: todayISO(), venta_precio: num(pr) || null, venta_nota: nt || null}), 'Equipo pasado a venta'); };
+  if ($('tVendido')) $('tVendido').onclick = () => { const f = prompt('Fecha de venta (dd-mm-aaaa):', fd(todayISO())); if (f === null) return; const m = String(f).match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/); if (!m) return alert('Fecha no válida.');
+    const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; if (iso > todayISO()) return alert('La fecha de venta no puede ser futura.'); const pr = prompt('Precio de venta (opcional):', t.venta_precio || ''); if (pr === null) return;
+    if (!confirm(`¿Confirmar que ${t.cod || t.clave} (${t.patente || ''}) fue vendido el ${fd(iso)}? Desaparecerá de las listas y gráficos.`)) return;
+    guardarTaller(() => upd('taller_equipos', t.id, {venta: 'vendido', venta_fecha: iso, venta_precio: num(pr) || t.venta_precio || null}), 'Equipo marcado como vendido'); };
+  if ($('tVenX')) $('tVenX').onclick = () => { if (!confirm(t.venta === 'vendido' ? '¿Deshacer la venta? El equipo vuelve a la flota en venta.' : '¿Quitar de venta? El equipo vuelve a la flota activa.')) return;
+    guardarTaller(() => upd('taller_equipos', t.id, t.venta === 'vendido' ? {venta: 'en_venta'} : {venta: null, venta_fecha: null, venta_precio: null, venta_nota: null}), 'Listo'); };
   if ($('tHPdf')) $('tHPdf').onclick = () => histPDF(`Historial de mantenciones · ${t.cod || t.clave} ${t.patente ? '(' + t.patente + ')' : ''}`, `${(t.tipo || '').trim()} ${t.modelo || ''}${t.anio ? ' · año ' + t.anio : ''}`, histDe(t), false);
   if ($('tDel')) $('tDel').onclick = () => { if (confirm('¿Eliminar este equipo del control de taller?')) guardarTaller(() => del('taller_equipos', t.id), 'Equipo eliminado'); };
   $('tOk').onclick = () => {
