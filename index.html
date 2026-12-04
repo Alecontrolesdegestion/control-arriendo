@@ -34,7 +34,9 @@
   .ptk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 11px;border:1px solid #d6e0ec;border-left:4px solid var(--c);border-radius:10px;background:#fff;cursor:pointer;min-width:120px;font-size:12.5px}.ptk b{font-size:19px;color:var(--c)}.ptk.on{background:#eef5fd;box-shadow:0 0 0 2px var(--c) inset}
   .pt-tb td{font-size:13px;vertical-align:middle}.pt-ic svg{width:44px;height:28px;vertical-align:middle}
   .rs-top{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}
-  .meta-box{flex:0 1 300px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
+  .oc-box{flex:0 1 330px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
+  .oc-bts{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.ock{display:flex;align-items:center;gap:5px;padding:3px 7px;border:1px solid #d6e0ec;border-left:3px solid var(--c);border-radius:7px;background:#fff;cursor:pointer;font-size:11.5px}.ock b{color:var(--c)}
+  .meta-box{flex:0 1 260px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
   .meta-bar{position:relative;flex:1;height:10px;border-radius:5px;background:#e3e9f1;overflow:hidden}
   .meta-fill{height:100%;width:var(--w);border-radius:5px;animation:metaUp 1.4s ease-out}
   @keyframes metaUp{from{width:0}}
@@ -889,9 +891,9 @@ function renderResumen() {
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
       <div class="cap">Venta de cada arriendo repartida en los meses de su período: los contratos de varios meses (ej. 540 h = 3 meses) en partes iguales desde el mes de inicio; los períodos cortos según los días de cada mes. La movilización y desmovilización se reparten igual, junto con el arriendo (montos netos). Mes ${fin}.</div></div>
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
-    <div class="rs-top"><div class="tblwrap" style="flex:1 1 460px;margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
+    <div class="rs-top"><div class="tblwrap" style="flex:1 1 520px;margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
-      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>${metaHTML(EQ, ym, ymHoy)}</div>
+      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div>${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
   box.hidden = false;
@@ -988,11 +990,13 @@ const PRESP = {maquinaria: 'Alejandro Osorio', transporte: 'Cristián Olivares',
 let GUN = '';
 const pDias = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 const pF = d => d ? String(d).slice(8, 10) + '-' + String(d).slice(5, 7) + '-' + String(d).slice(0, 4) : '';
+const pHora = l => { const h = l.horas || {}; return String((l.fNueva ? h.n : h.l) || '').slice(0, 5); };   // hora de entrega de oferta
 function pHitos(l) {
   const H = [], add = (k, t, f, ok, exc) => { if (f) H.push({k, t, f: String(f).slice(0, 10), ok: !!ok, exc: !!exc}); };
   add('reu', 'Reunión telemática', l.fReu, l.reuOk, l.reuExc); add('vis', 'Visita a terreno', l.fVis, l.visOk, l.visExc);
   add('pre', 'Ronda de preguntas', l.fPre, l.preOk); add('res', 'Respuestas del mandante', l.fResp, l.respOk);
   add('ofe', 'Entrega de oferta' + (l.fNueva ? ' (nueva fecha)' : ''), l.fNueva || l.fLim, !!l.fEnv || ['enviada', 'en_pausa', 'adjudicada', 'no_adjudicada'].includes(l.est));
+  if (H.length && H[H.length - 1].k === 'ofe') H[H.length - 1].h = pHora(l);
   return H.concat(pTram(l));
 }
 const PCANAL = {ariba: 'Ariba', correo: 'correo', portal: 'portal del mandante', otro: 'otro medio'};
@@ -1021,7 +1025,7 @@ function procesosHTML(hoy) {
     <div class="cap">Procesos en estudio o en aprobación, y ofertas enviadas con trámites pendientes (aclaraciones). ${nR ? `<b style="color:#b71c1c">${nR} urgente(s) o vencido(s)</b> · ` : ''}${nA ? `<b style="color:#8a5300">${nA} con poco plazo</b> · ` : ''}Pinche un proceso para ver todos sus hitos.</div>
     <div class="gsel noprint" style="margin:6px 0 8px">Unidad: <button type="button" class="gtab ${GUN ? '' : 'on'}" data-gun="">Todas</button>${Object.entries(PUNEG).map(([k, t]) => `<button type="button" class="gtab ${GUN === k ? 'on' : ''}" data-gun="${k}">${t} (${cnt(k)})</button>`).join('')}</div>
     ${filas.length ? `<div class="tblwrap"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Responsable · unidad</th><th>Estado</th><th>Próximo hito</th><th>Entrega oferta</th></tr></thead><tbody>
-      ${filas.map(({l, a}) => `<tr data-proc="${esc(l.id)}" style="cursor:pointer"><td>${pMand(l)}</td><td>${esc(String(l.proy || '').slice(0, 80))}${l.cod ? `<div class="cap">${esc(l.cod)}</div>` : ''}</td><td><b style="color:var(--navy)">${esc(l.resp || PRESP[l.uneg] || '')}</b><div class="cap">${esc(PUNEG[l.uneg] || '')}</div></td><td>${esc(G_EST[l.est] || l.est)}</td><td>${pChip(a)}</td><td>${pF(l.fNueva || l.fLim)}${l.fNueva ? `<div class="cap">original ${pF(l.fLim)}</div>` : ''}</td></tr>`).join('')}
+      ${filas.map(({l, a}) => `<tr data-proc="${esc(l.id)}" style="cursor:pointer"><td>${pMand(l)}</td><td>${esc(String(l.proy || '').slice(0, 80))}${l.cod ? `<div class="cap">${esc(l.cod)}</div>` : ''}</td><td><b style="color:var(--navy)">${esc(l.resp || PRESP[l.uneg] || '')}</b><div class="cap">${esc(PUNEG[l.uneg] || '')}</div></td><td>${esc(G_EST[l.est] || l.est)}</td><td>${pChip(a)}</td><td>${pF(l.fNueva || l.fLim)}${pHora(l) ? ` <b>${pHora(l)} h</b>` : ''}${l.fNueva ? `<div class="cap">original ${pF(l.fLim)}${(l.horas || {}).l ? ' ' + String(l.horas.l).slice(0, 5) + ' h' : ''}</div>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="none">No hay licitaciones en curso' + (GUN ? ' en esta unidad' : '') + '.</div>'}
     ${!opo.length ? `<div class="cap" style="margin-top:12px">💡 <b>Oportunidades de negocio (0)</b> — aún no hay oportunidades registradas${GUN ? ' en esta unidad' : ''}. Se agregan en la app con "＋ Oportunidad".</div>` : ''}
     ${opo.length ? `<details style="margin-top:12px" ${window.G_OPO_OPEN ? 'open' : ''} id="gOpo"><summary style="cursor:pointer;font-weight:600;color:var(--navy)">💡 Oportunidades de negocio (${opo.length}) <span class="cap" style="font-weight:400">— pinche para ver u ocultar</span></summary>
@@ -1043,7 +1047,7 @@ function detalleProceso(id) {
       ${fila('Visita a terreno', l.fVis, l.visExc ? '<b>Excluyente</b>' : l.fVis ? 'No excluyente' : '', l.visOk)}
       ${fila('Ronda de preguntas', l.fPre, '', l.preOk)}
       ${fila('Respuestas del mandante', l.fResp, '', l.respOk)}
-      ${fila('Entrega de oferta', l.fNueva || l.fLim, l.fNueva ? `Nueva fecha (original ${pF(l.fLim)})` : '', !!l.fEnv)}
+      ${fila('Entrega de oferta', l.fNueva || l.fLim, [pHora(l) ? `<b>Hasta las ${pHora(l)} h</b>` : '', l.fNueva ? `Nueva fecha (original ${pF(l.fLim)}${(l.horas || {}).l ? ' ' + String(l.horas.l).slice(0, 5) + ' h' : ''})` : ''].filter(Boolean).join(' · '), !!l.fEnv)}
       ${l.fEnv ? fila('Oferta enviada', l.fEnv, l.oferta ? clp(+l.oferta) : '', true) : ''}
       ${pTram(l).map(t => fila(esc(t.t), t.f, t.h ? 'Hasta las ' + esc(t.h) + ' h' : '', t.ok)).join('')}
     </tbody></table></div>
@@ -1052,6 +1056,18 @@ function detalleProceso(id) {
     ${l.reg === 'oportunidad' || l.contacto ? `<p class="cap">Con quién: ${esc(l.contacto || '—')} · Cómo llegó: ${l.origenN === 'gestion_comercial' ? 'gestión comercial' : l.origenN === 'otro' ? 'otro medio' : '—'}${l.puedeLic ? ' · puede transformarse en licitación' : ''}</p>` : ''}
     ${l.notas ? `<p class="cap" style="white-space:pre-line">Notas: ${esc(l.notas)}</p>` : ''}`;
   $('modal').hidden = false;
+}
+let INC = null;
+function incPanel() {
+  if (!Array.isArray(INC) || !INC.length) return '';
+  const H = {reunion: '👥 Reunión', visita: '🚩 Visita', oferta: '📨 Oferta', tramite: '📎 Trámite'}, E = {incumplido: ['Incumplido', '#b71c1c', '#fde2e2'], justificado: ['Justificado', '#8a5300', '#fff1d6'], cumplido: ['Cumplido', '#1b5e20', '#e3f4e5']};
+  const pend = INC.filter(i => i.estado === 'incumplido'), porR = {}; pend.forEach(i => { const r = i.responsable || '—'; porR[r] = (porR[r] || 0) + 1; });
+  return `<details style="margin-top:12px" id="gIncP"><summary style="cursor:pointer"><b>⚠ Incumplimientos en licitaciones</b> <span class="cap">— ${pend.length} sin justificar · ${INC.length} registrados</span>
+    ${Object.keys(porR).length ? `<div class="cap" style="margin:3px 0 0 18px">Por responsable: ${Object.entries(porR).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${esc(r)} <b style="color:#b71c1c">${n}</b>`).join(' · ')}</div>` : ''}</summary>
+    <div class="cap" style="margin:6px 0">Reuniones o visitas no realizadas, ofertas fuera de plazo y trámites vencidos. Se registran solos y no se pueden borrar; las justificaciones quedan con fecha y autor.</div>
+    <div class="tblwrap" style="max-height:50vh;overflow:auto"><table><thead><tr><th>Fecha</th><th>Mandante / proceso</th><th>Responsable</th><th>Incumplimiento</th><th>Estado</th></tr></thead><tbody>
+    ${INC.map(i => { const e = E[i.estado] || [i.estado, '#555', '#eee']; return `<tr><td style="white-space:nowrap">${pF(i.fecha_limite)}</td><td>${esc(i.mandante || '')}<div class="cap">${esc((i.proceso || '').slice(0, 60))}</div></td><td><b>${esc(i.responsable || '—')}</b></td><td>${H[i.hito] || i.hito} · ${esc(i.detalle)}</td><td><span class="chip" style="background:${e[2]};color:${e[1]}">${e[0]}</span>${i.justificacion ? `<div class="cap">${esc(i.justificacion)}</div>` : ''}</td></tr>`; }).join('')}
+    </tbody></table></div></details>`;
 }
 function renderGestion() {
   const box = $('gestion'); if (!GEST || !GEST.length) { box.hidden = true; return; }
@@ -1093,6 +1109,7 @@ function renderGestion() {
     <h3 style="margin:14px 0 6px">Adjudicadas · ${esc(perTxt)}</h3>${tabla(adj)}
     <h3 style="margin:14px 0 6px">Ofertas en espera de adjudicación</h3>${tabla(esp)}
     ${procesosHTML(hoy)}
+    ${incPanel()}
     ${pau.length ? `<details class="noprint" id="gPau" style="margin-top:14px" ${window.G_PAU_OPEN ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;color:var(--navy)">⏸ Ofertas en pausa (${pau.length}) · ${clp(sum(pau, l => +l.oferta))} <span class="small muted" style="font-weight:400">— pinche para ver u ocultar</span></summary>
       <div class="cap" style="margin:6px 0">Enviadas, pero el mandante las dejó detenidas sin fecha de respuesta. No se suman en "En espera".</div>${tabla(pau)}</details>` : ''}
   </div>`;
@@ -1209,7 +1226,7 @@ function mapaAnimar(root) {   // las máquinas parten en el inicio y avanzan has
 
 document.head.insertAdjacentHTML('beforeend', `<style>${MQ_CSS}</style>`);
 /* ===== ESTADO DE EQUIPOS Y TALLER (datos que actualiza don Juan Martínez en la app) ===== */
-let TALL = null, PTF = '', PTQ = '', PTOPEN = false;
+let TALL = null, THIST = null, PTF = '', PTQ = '', PTOPEN = false, PTDOPEN = false;
 const PTEST = {disponible: ['🟢', 'Disponible', '#1e8e3e'], en_uso: ['🔵', 'En operación', '#0b5cad'], taller: ['🟡', 'En taller / mantención', '#b26a00'], fuera_servicio: ['🔴', 'Fuera de servicio', '#b3261e']};
 const ptLoc = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const ptD = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
@@ -1222,8 +1239,10 @@ function ptAlerta(t, hoy) {
   const dt = t.f_entrada ? ` · ${ptD(t.f_entrada, hoy)} d en taller` : '';
   if (!t.f_compromiso) return {n: 'r', t: 'Sin fecha compromiso de taller' + dt};
   const d = ptD(hoy, t.f_compromiso);
-  if (d < 0) return {n: 'r', t: `Atrasado ${-d} d (compromiso ${pF(t.f_compromiso)})` + dt};
-  return {n: 'a', t: (d <= 2 ? `Por salir: ${d === 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' d'}` : `En mantención · sale ${pF(t.f_compromiso)} (${d} d)`) + dt};
+  const rp = t.reprogramaciones > 0 ? ` · reprogramado ${t.reprogramaciones} ${t.reprogramaciones === 1 ? 'vez' : 'veces'} (original ${pF(t.f_compromiso_original)})` : '';
+  if (d < 0) return {n: 'r', t: `Atrasado ${-d} d (compromiso ${pF(t.f_compromiso)})` + rp + dt};
+  if (rp && t.f_compromiso_original && hoy > t.f_compromiso_original) return {n: 'r', t: `Atrasado ${ptD(t.f_compromiso_original, hoy)} d respecto del compromiso original (${pF(t.f_compromiso_original)}) · reprogramado a ${pF(t.f_compromiso)}` + dt};
+  return {n: 'a', t: (d <= 2 ? `Por salir: ${d === 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' d'}` : `En mantención · sale ${pF(t.f_compromiso)} (${d} d)`) + rp + dt};
 }
 const ptChip = a => `<span class="chip" style="white-space:normal;background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', b: '#e3eefb'}[a.n]};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', b: '#0b4f9c'}[a.n]}">${esc(a.t)}</span>`;
 const ptAtr = t => ptAlerta(t, hoyU()).n === 'r' && ['taller', 'fuera_servicio'].includes(t.estado);
@@ -1242,17 +1261,18 @@ function renderTaller() {
   const vis = TALL.filter(t => (!PTF || (PTF === 'atraso' ? ptAtr(t) : t.estado === PTF)) && (!PTQ || [t.cod, t.patente, t.tipo, t.modelo, t.ubicacion, t.mandante].join(' ').toLowerCase().includes(PTQ.toLowerCase())));
   const kp = (k, ic, tx, c) => `<button type="button" class="ptk ${PTF === k && PTOPEN ? 'on' : ''}" data-ptk="${k}" style="--c:${c}"><span>${ic} ${tx}</span><b>${cnt(k)}</b></button>`;
   const ult = TALL.reduce((m, t) => t.actualizado && t.actualizado > m ? t.actualizado : m, '');
-  box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🔧 Estado de equipos y taller</h2>
-      <span class="cap">Actualizan: Juan Martínez (planificación) y José Hidalgo (jefe de taller)${ult ? ' · última actualización ' + pF(ptLoc(ult)) : ''}</span></div>
-    <div class="cap" style="margin:2px 0 8px">Pinche un recuadro para ver los equipos y luego un equipo para ver dónde está, desde cuándo y qué sigue.</div>
+  box.innerHTML = `<details class="card" id="ptD" ${PTDOPEN ? 'open' : ''}><summary style="cursor:pointer;list-style:none"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:16px;font-weight:700;color:var(--navy)">▸ 🔧 Estado de toda la flota y taller <span class="cap" style="font-weight:400">— ${TALL.length} equipos · ${cnt('taller')} en taller · ${cnt('atraso')} atrasados / sin fecha (incluye transporte, camionetas y generadores)</span></span>
+      <span class="cap">Actualizan: Juan Martínez (planificación) y José Hidalgo (jefe de taller)${ult ? ' · última actualización ' + pF(ptLoc(ult)) : ''}</span></div></summary>
+    <div class="cap" style="margin:2px 0 8px">Incluye toda la flota (también transporte, camionetas y generadores). La ocupación de la maquinaria pesada está arriba, junto a la meta. Pinche un recuadro para ver los equipos.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${kp('disponible', '🟢', 'Disponibles', '#1e8e3e')}${kp('en_uso', '🔵', 'En operación', '#0b5cad')}${kp('taller', '🟡', 'En taller', '#b26a00')}${kp('fuera_servicio', '🔴', 'Fuera de servicio', '#b3261e')}${kp('atraso', '⏰', 'Atrasados / sin fecha', '#b71c1c')}${kp('', '📋', 'Todos', '#455a64')}</div>
     ${PTOPEN ? `<div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px" class="noprint"><input id="ptQ" placeholder="Buscar patente, código, modelo, faena…" value="${esc(PTQ)}" style="max-width:280px"><span class="cap">${vis.length} equipo(s)</span><span style="flex:1"></span><button type="button" class="gtab" id="ptX">Ocultar lista</button></div>
     <div class="tblwrap" style="max-height:60vh;overflow:auto"><table class="pt-tb"><thead><tr><th>Equipo</th><th>Estado</th><th>Dónde está</th><th>Alerta / próximo paso</th></tr></thead><tbody>
       ${vis.map(t => `<tr data-ptq="${esc(t.id)}" style="cursor:pointer"><td><span class="pt-ic">${mqSvg(mqFam((t.tipo || '') + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="cap">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td>
         <td style="white-space:nowrap;color:${(PTEST[t.estado] || [])[2]}">${(PTEST[t.estado] || [''])[0]} ${(PTEST[t.estado] || [0, t.estado])[1]}</td>
         <td>${t.estado === 'en_uso' ? ptLogo(t.mandante) + esc(t.mandante || t.ubicacion || '') : esc(t.ubicacion || '')}</td><td>${ptChip(ptAlerta(t, hoy))}${t.destino ? `<div class="cap">➡ ${esc(t.destino)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="cap">Sin equipos con este filtro.</td></tr>'}
-    </tbody></table></div>` : ''}</div>`;
+    </tbody></table></div>` : ''}</details>`;
   box.hidden = false;
+  $('ptD').ontoggle = () => { PTDOPEN = $('ptD').open; };
   box.querySelectorAll('[data-ptk]').forEach(b => b.onclick = () => { if (PTOPEN && PTF === b.dataset.ptk) PTOPEN = false; else { PTF = b.dataset.ptk; PTOPEN = true; } renderTaller(); });
   if ($('ptX')) $('ptX').onclick = () => { PTOPEN = false; renderTaller(); };
   if ($('ptQ')) $('ptQ').oninput = e => { PTQ = e.target.value; const p = e.target.selectionStart; renderTaller(); $('ptQ').focus(); try { $('ptQ').setSelectionRange(p, p); } catch (er) {} };
@@ -1267,9 +1287,53 @@ function detalleTaller(t) {
   $('mTitle').textContent = `${t.cod || t.clave} · ${t.patente || ''}`;
   $('mBody').innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span class="pt-ic" style="transform:scale(1.4);transform-origin:left">${mqSvg(mqFam((t.tipo || '') + ' ' + (t.modelo || '')))}</span><div><b>${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}</b><div class="cap">${t.anio ? 'Año ' + t.anio + ' · ' : ''}Patente ${esc(t.patente || '—')}</div></div></div>
     ${big}
-    <div class="tblwrap" style="margin-top:10px"><table>${fila('Ubicación base', esc(t.ubicacion || ''))}${fila('Mandante / faena asignada', esc(t.mandante || ''))}${fila('Entró a taller', t.f_entrada ? pF(t.f_entrada) + (t.f_salida ? '' : ` (hace ${ptD(t.f_entrada, hoy)} días)`) : '')}${fila('Compromiso del jefe de taller', t.f_compromiso ? pF(t.f_compromiso) : '')}${fila('Salió de taller', t.f_salida ? pF(t.f_salida) : '')}${fila('Motivo', esc(t.motivo || ''))}${fila('Al salir de taller va a', t.destino ? '<b>' + esc(t.destino) + '</b>' : '')}${fila('Notas', esc(t.notas || ''))}</table></div>
+    <div class="tblwrap" style="margin-top:10px"><table>${fila('Ubicación base', esc(t.ubicacion || ''))}${fila('Mandante / faena asignada', esc(t.mandante || ''))}${fila('Entró a taller', t.f_entrada ? pF(t.f_entrada) + (t.f_salida ? '' : ` (hace ${ptD(t.f_entrada, hoy)} días)`) : '')}${fila('Compromiso del jefe de taller', t.f_compromiso ? pF(t.f_compromiso) + (t.reprogramaciones > 0 ? ` <span style="color:#b3261e">(original ${pF(t.f_compromiso_original)} · reprogramado ${t.reprogramaciones}×)</span>` : '') : '')}${fila('Salió de taller', t.f_salida ? pF(t.f_salida) : '')}${fila('Motivo', esc(t.motivo || ''))}${fila('Al salir de taller va a', t.destino ? '<b>' + esc(t.destino) + '</b>' : '')}${fila('Notas', esc(t.notas || ''))}</table></div>
+    ${Array.isArray(THIST) ? (() => { const H = THIST.filter(h => h.clave === t.clave); return `<h3 style="margin:12px 0 4px;font-size:14px">📋 Historial de mantenciones (${H.length})</h3>${H.length ? `<div class="tblwrap" style="max-height:30vh;overflow:auto"><table><thead><tr><th>Entrada</th><th>Salida</th><th class="n">Días</th><th class="n">Atraso</th><th>Motivo</th></tr></thead><tbody>${H.map(h => `<tr><td>${pF(h.f_entrada)}</td><td>${h.f_salida ? pF(h.f_salida) : '<span class="cap">sin salida registrada</span>'}</td><td class="n">${h.dias ?? '—'}</td><td class="n" style="${h.atraso > 0 ? 'color:#b71c1c;font-weight:700' : ''}">${h.atraso == null ? '—' : h.atraso > 0 ? h.atraso + ' d' : 'a tiempo'}${h.reprogramaciones > 0 ? `<div class="cap">reprog. ${h.reprogramaciones}×</div>` : ''}</td><td>${esc(h.motivo || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="cap">Aún sin registros: se agrega uno cada vez que el taller registra una salida.</div>'}`; })() : ''}
     <p class="cap">Actualizado ${t.actualizado ? pF(ptLoc(t.actualizado)) : '—'}${t.actualizado_por ? ' por ' + esc(t.actualizado_por) : ''}.</p>`;
   $('modal').hidden = false;
+}
+
+/* ===== OCUPACIÓN DE MAQUINARIA PESADA (sin transporte, vehículos de movilización ni equipos de servicio) ===== */
+const OC_EXCL = [   // [motivo, regla por tipo]
+  ['Transporte', /cama ?baja|tracto|semi ?r?remolque|rampla/i],
+  ['Vehículo de movilización', /camioneta|mini ?bus|\bbus\b|furg[oó]n|autom[oó]vil|\bauto\b|jeep/i],
+  ['Equipo de servicio', /generador|grupo electr[oó]geno|compresor|motosoldadora|soldadora|torre (de )?ilumin|luminaria|estanque|container|contenedor|ba[ñn]o/i]];
+const ocClase = t => { const tp = `${t.tipo || ''} ${t.modelo || ''}`; for (const [m, r] of OC_EXCL) if (r.test(tp)) return m;
+  if (/transporte/i.test(`${t.ubicacion || ''} ${t.mandante || ''}`)) return 'Transporte'; return 'Maquinaria'; };
+const ocPatsArr = () => { const s = new Set(); (PERG || []).forEach(x => { if (['palabra', 'con_oc'].includes(x.estado) && x.pat) s.add(String(x.pat).toUpperCase().replace(/\s/g, '')); }); return s; };
+const ocArrDe = (t, A) => { const p = String(t.patente || '').toUpperCase().replace(/\s/g, ''); if (!p || !A.has(p)) return null; return (PERG || []).find(x => ['palabra', 'con_oc'].includes(x.estado) && String(x.pat || '').toUpperCase().replace(/\s/g, '') === p) || null; };
+const OC_CAT = {arriendo: ['🟦', 'En arriendo', '#0b5cad'], operacion: ['🟪', 'En operación (servicios / licitaciones)', '#6a1b9a'], disponible: ['🟩', 'Disponible para arriendo', '#1e8e3e'], taller: ['🟨', 'En taller / mantención', '#c27c00'], fuera_servicio: ['🟥', 'Fuera de servicio', '#b3261e']};
+function ocEquipos() {
+  if (!Array.isArray(TALL)) return [];
+  const A = ocPatsArr();
+  return TALL.filter(t => ocClase(t) === 'Maquinaria').map(t => { const a = ocArrDe(t, A);
+    const cat = a ? 'arriendo' : t.estado === 'en_uso' ? 'operacion' : t.estado === 'disponible' ? 'disponible' : t.estado === 'taller' ? 'taller' : 'fuera_servicio';
+    return {t, cat, arr: a}; });
+}
+function ocupHTML() {
+  const E = ocEquipos(); if (!E.length) return '';
+  const n = E.length, c = k => E.filter(x => x.cat === k).length, pc = v => Math.round(v / n * 100);
+  const ocu = c('arriendo') + c('operacion'), dis = c('disponible'), atr = E.filter(x => ptAtr(x.t)).length;
+  const seg = Object.keys(OC_CAT).filter(k => c(k)).map(k => `<div title="${OC_CAT[k][1]}: ${c(k)} (${pc(c(k))}%)" style="width:${c(k) / n * 100}%;background:${OC_CAT[k][2]};height:100%"></div>`).join('');
+  const bt = (k, ic, tx, v, col) => `<button type="button" class="ock" data-ock="${k}" style="--c:${col}"><span>${ic} ${tx}</span><b>${v}</b></button>`;
+  return `<div class="oc-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:13px;color:var(--navy)">🏗️ Ocupación de maquinaria pesada</b><span class="cap">${n} equipos</span></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 5px"><div><div style="font-size:19px;font-weight:800;color:#0b5cad">${pc(ocu)}%</div><div class="cap" style="line-height:1.2">ocupada (${ocu})</div></div><div><div style="font-size:19px;font-weight:800;color:#1e8e3e">${pc(dis)}%</div><div class="cap" style="line-height:1.2">disponible para arriendo (${dis})</div></div><div><div style="font-size:19px;font-weight:800;color:#c27c00">${pc(c('taller') + c('fuera_servicio'))}%</div><div class="cap" style="line-height:1.2">taller / fuera (${c('taller') + c('fuera_servicio')})</div></div></div>
+    <div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#e3e9f1">${seg}</div>
+    <div class="oc-bts">${bt('operacion', '🟪', 'En operación', c('operacion'), '#6a1b9a')}${bt('arriendo', '🟦', 'En arriendo', c('arriendo'), '#0b5cad')}${bt('disponible', '🟩', 'Disponibles', dis, '#1e8e3e')}${bt('taller', '🟨', 'En taller', c('taller'), '#c27c00')}${bt('fuera_servicio', '🟥', 'Fuera de servicio', c('fuera_servicio'), '#b3261e')}${bt('atraso', '⏰', 'Atrasados / sin fecha', atr, '#b71c1c')}${bt('', '📋', 'Todos', n, '#455a64')}</div>
+    <div class="cap" style="margin-top:4px" title="No se cuentan: transporte (camas bajas, tractos, semirremolques), vehículos de movilización (camionetas, buses) ni equipos de servicio (generadores, compresores, motosoldadoras).">Sin transporte, camionetas ni generadores ⓘ</div></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ock]'); if (b) { e.preventDefault(); ocLista(b.dataset.ock); } });
+function ocLista(cat) {
+  const E = ocEquipos().filter(x => !cat || (cat === 'atraso' ? ptAtr(x.t) : x.cat === cat)), hoy = hoyU();
+  const tit = !cat ? 'Toda la maquinaria pesada' : cat === 'atraso' ? 'Maquinaria atrasada en taller o sin fecha' : OC_CAT[cat][1];
+  $('mTitle').textContent = `${tit} (${E.length})`;
+  $('mBody').innerHTML = E.length ? `<div class="tblwrap" style="max-height:65vh;overflow:auto"><table class="pt-tb"><thead><tr><th>Equipo</th><th>Dónde está</th><th>Situación</th></tr></thead><tbody>
+    ${E.map(x => { const t = x.t, a = x.arr; return `<tr data-ocq="${esc(t.id)}" style="cursor:pointer"><td><span class="pt-ic">${mqSvg(mqFam((t.tipo || '') + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="cap">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td>
+      <td>${a ? ptLogo(a.mand) + esc(a.mand || '') : t.estado === 'en_uso' ? ptLogo(t.mandante) + esc(t.mandante || t.ubicacion || '') : esc(t.ubicacion || '')}</td>
+      <td>${a ? `<span class="chip" style="background:#e3eefb;color:#0b4f9c">En arriendo${a.fin && a.fin >= hoy ? ' hasta ' + pF(a.fin) : ''}</span>${t.estado !== 'en_uso' ? `<div class="cap" style="color:#b3261e">⚠ El taller lo marca: ${esc((PTEST[t.estado] || [0, t.estado])[1])}</div>` : ''}` : ptChip(ptAlerta(t, hoy))}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="cap">"En arriendo" = equipo en un arriendo vigente de la app. "En operación" = trabajando en servicios o licitaciones (ej. FG COVER). Pinche un equipo para ver su detalle.</p>` : '<p class="cap">No hay equipos en esta situación.</p>';
+  $('modal').hidden = false;
+  $('mBody').querySelectorAll('[data-ocq]').forEach(tr => tr.onclick = () => detalleTaller(TALL.find(t => t.id === tr.dataset.ocq)));
 }
 
 let UBIC = null;
@@ -1311,7 +1375,11 @@ async function loadLive() {
     try { UBIC = await api('rpc/ubicacion_maquinaria', {method: 'POST', body: '{}'}); } catch (e) { if (e.message === 'SESSION') throw e; UBIC = null; }
     renderUbic(); try { renderGestion(); } catch (e) {} try { renderResumen(); } catch (e) {}
     try { TALL = await api('taller_equipos?select=*&order=item.asc.nullslast,clave.asc'); } catch (e) { if (e.message === 'SESSION') throw e; TALL = null; }
+    try { THIST = await api('taller_historial?select=*&order=f_entrada.desc'); } catch (e) { if (e.message === 'SESSION') throw e; THIST = null; }
+    try { await api('rpc/registrar_incumplimientos', {method: 'POST', body: '{}'}); INC = await api('lic_incumplimientos?select=*&order=fecha_limite.desc,id.desc'); } catch (e) { if (e.message === 'SESSION') throw e; INC = null; }
+    try { renderGestion(); } catch (e) {}
     try { renderTaller(); } catch (e) { console.error(e); }
+    try { renderResumen(); } catch (e) {}
     if ($('msg').textContent === 'Cargando datos…') $('msg').innerHTML = '';
     return true;
   } catch (e) {

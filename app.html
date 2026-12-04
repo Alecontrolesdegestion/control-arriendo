@@ -268,7 +268,9 @@ async function loadAll() {
   D.hasLinea = (D.licitaciones || []).some(l => 'linea' in l);
   D.hasHitos = (D.licitaciones || []).some(l => 'fecha_limite_oferta' in l);
   D.hasTram = (D.licitaciones || []).some(l => 'tramites' in l);
+  D.hasHora = (D.licitaciones || []).some(l => 'hora_limite_oferta' in l);
   await loadTaller();
+  await loadIncump();
   setTimeout(guardarUbic, 1500);
   if (!('mantencion_250' in D.P)) { const row = {clave: 'mantencion_250', valor: 1500000, descripcion: 'Valor por mantención de 250 h cobrada al mandante (traslado ida y vuelta de personal y vehículo). No aplica a mandantes con mantención incluida (Fenix).'};
     api('parametros', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify([row])}).then(() => { D.parametros.push(row); D.P.mantencion_250 = row.valor; }).catch(() => {}); }
@@ -448,8 +450,11 @@ function vInicio() {
     <div class="kpi"><div class="l">Arriendos activos</div><div class="v">${enFaena}</div></div>
   </div>
   <div class="card"><div class="row"><h2 style="margin:0">Qué hacer hoy</h2><span class="sp"></span><span class="muted small">${L.length} aviso(s) · ${fd(todayISO())}</span></div>
-  <div style="margin-top:10px">${L.length ? L.map(x => `<div class="al ${x.lv}"><div class="ic">${x.ic}</div><div class="tx">${x.t}</div></div>`).join('') : '<div class="msg ok">Todo al día. No hay avisos.</div>'}</div></div>`;
+  <div style="margin-top:10px">${L.length ? L.map(x => `<div class="al ${x.lv}"><div class="ic">${x.ic}</div><div class="tx">${x.t}</div></div>`).join('') : '<div class="msg ok">Todo al día. No hay avisos.</div>'}</div></div>
+  ${(() => { const u = AJ('ultimo_respaldo'), d = u ? days(u, todayISO()) : null, viejo = d == null || d > 30;
+    return `<div class="card" style="border-left:4px solid ${viejo ? '#e65100' : '#1e8e3e'}"><div class="row" style="gap:10px;flex-wrap:wrap"><div><b>💾 Respaldo de sus datos</b><div class="small muted">${u ? `Último respaldo: ${fd(u)} (hace ${d} día${d === 1 ? '' : 's'}).` : 'Aún no ha descargado un respaldo.'} ${viejo ? '<b style="color:#e65100">Le recomendamos descargar uno al mes y guardarlo en su computador o correo.</b>' : 'Al día.'}</div></div><span class="sp"></span><button id="respB">⬇ Respaldo completo (Excel)</button></div></div>`; })()}`;
   $('hNuevo').onclick = () => formArriendo();
+  if ($('respB')) $('respB').onclick = respaldoCompleto;
   document.querySelectorAll('[data-pend]').forEach(k => k.onclick = () => verPendientes(k.dataset.pend));
   document.querySelectorAll('[data-sinarr]').forEach(b => b.onclick = e => { e.preventDefault(); const c = byId('cotizaciones', b.dataset.sinarr); if (!c || !confirm(`¿La cotización ${nCot(c)} es un servicio que no lleva arriendo de máquina?\n\nSe quita este aviso. La venta sigue contando en Gestión.`)) return;
     guardar(() => upd('cotizaciones', c.id, {notas: ((c.notas || '') + ' [sin_arriendo]').trim()}), 'Aviso quitado'); });
@@ -2535,6 +2540,7 @@ function hitosLic(l) {   // hitos con fecha de un proceso
   add('pre', 'Ronda de preguntas', l.fecha_preguntas, l.preguntas_enviadas);
   add('res', 'Respuestas del mandante', l.fecha_respuestas, l.respuestas_recibidas);
   add('ofe', 'Entrega de oferta' + (l.fecha_oferta_nueva ? ' (nueva fecha)' : ''), l.fecha_oferta_nueva || l.fecha_limite_oferta, !!l.fecha_envio || ['enviada', 'en_pausa', 'adjudicada', 'no_adjudicada'].includes(l.estado));
+  if (H.length && H[H.length - 1].k === 'ofe') H[H.length - 1].h = (l.fecha_oferta_nueva ? l.hora_oferta_nueva : l.hora_limite_oferta) || '';
   return H.concat(tramLic(l));
 }
 const leeT = () => [...document.querySelectorAll('#lTrL .lTrF')].map(r => ({t: r.querySelector('.tT').value.trim(), f: r.querySelector('.tF').value || null, h: r.querySelector('.tH').value || '', canal: r.querySelector('.tC').value, ok: r.querySelector('.tK').checked}));
@@ -2644,10 +2650,11 @@ function vGestion() {
     A.sort((x, y) => ({r: 0, a: 1, v: 2}[x.a.nivel] - {r: 0, a: 1, v: 2}[y.a.nivel]));
     return `<div class="card"><h3 style="margin:0 0 6px">🔔 Plazos de licitaciones</h3><div class="small muted" style="margin-bottom:6px">Procesos con hitos vencidos o próximos (reunión, visita, preguntas, entrega de oferta) y ofertas ya enviadas con trámites pendientes (aclaraciones, antecedentes). Rojo: vencido o ≤ 2 días · Ámbar: ≤ 5 días.${pau ? ` ${pau} en pausa (ver filtro "En pausa").` : ''}</div>
       ${A.length ? `<div class="tw"><table><thead><tr><th>Mandante</th><th>Proceso</th><th>Responsable</th><th>Alerta</th></tr></thead><tbody>${A.map(({l, a}) => `<tr data-alic="${l.id}" style="cursor:pointer"><td>${esc(l.mandante || '')}</td><td>${esc((l.proyecto || '').slice(0, 70))}</td>${respCel(l)}<td>${chipAl(a)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`; })()}
+  ${incHTML()}
   <div class="card">
     <div class="row" style="gap:6px;margin-bottom:8px">${[['abiertas', 'Abiertas'], ['enviada', 'Enviadas'], ['en_pausa', 'En pausa'], ['adjudicada', 'Adjudicadas'], ['no_adjudicada', 'No adjudicadas'], ['desistida', 'Desistidas'], ['no_presentada', 'No presentadas'], ['todas', 'Todas']].map(([k, t]) => `<button class="sm ${GF.est === k ? 'pri' : ''}" data-gest="${k}">${t} (${cnt(k)})</button>`).join('')}<span class="sp"></span><input id="gQ" placeholder="Buscar mandante, servicio, código…" value="${esc(GF.q)}" style="max-width:240px"></div>
     <div class="tw" style="max-height:68vh;overflow:auto"><table class="lic-tb"><thead><tr><th style="width:12%">Mandante</th><th style="width:24%">Servicio / proyecto</th><th style="width:14%">Responsable</th><th style="width:11%">Estado</th><th style="width:17%">Próximo hito</th><th style="width:11%">Fechas</th><th class="n" style="width:11%">Monto</th></tr></thead><tbody>
-    ${lista.map(l => `<tr data-lic="${l.id}" style="cursor:pointer"><td style="max-width:140px">${esc(l.mandante || '')}${l.codigo ? `<div class="small muted">N° ${esc(l.codigo)}</div>` : ''}</td><td style="min-width:180px;max-width:280px" title="${esc(l.proyecto || '')}">${esc((l.proyecto || '').slice(0, 55))}${(l.proyecto || '').length > 55 ? '…' : ''}${regLic(l) !== 'licitacion' ? ` <span class="chip">${esc((REGS.find(r => r[0] === regLic(l)) || [0, ''])[1])}</span>` : ''}</td>${respCel(l)}<td>${estLic(l.estado)}</td><td class="small">${chipAl(alertaLic(l, hoy)) || '<span class="muted">—</span>'}</td><td class="small">${l.fecha_envio ? 'Envío ' + fd(l.fecha_envio) : l.fecha_oferta_nueva || l.fecha_limite_oferta ? 'Oferta ' + fd(l.fecha_oferta_nueva || l.fecha_limite_oferta) : '—'}${l.fecha_adjudicacion ? '<br>Adj. ' + fd(l.fecha_adjudicacion) : ''}</td><td class="n" style="white-space:nowrap">${l.estado === 'adjudicada' ? `<b>${clp(montoAdj(l))}</b><div class="small muted">adjudicado</div>` : +l.monto_oferta ? `${clp(l.monto_oferta)}<div class="small muted">oferta</div>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Sin procesos con este filtro.</td></tr>'}
+    ${lista.map(l => `<tr data-lic="${l.id}" style="cursor:pointer"><td style="max-width:140px">${esc(l.mandante || '')}${l.codigo ? `<div class="small muted">N° ${esc(l.codigo)}</div>` : ''}</td><td style="min-width:180px;max-width:280px" title="${esc(l.proyecto || '')}">${esc((l.proyecto || '').slice(0, 55))}${(l.proyecto || '').length > 55 ? '…' : ''}${regLic(l) !== 'licitacion' ? ` <span class="chip">${esc((REGS.find(r => r[0] === regLic(l)) || [0, ''])[1])}</span>` : ''}</td>${respCel(l)}<td>${estLic(l.estado)}</td><td class="small">${chipAl(alertaLic(l, hoy)) || '<span class="muted">—</span>'}</td><td class="small">${l.fecha_envio ? 'Envío ' + fd(l.fecha_envio) : l.fecha_oferta_nueva || l.fecha_limite_oferta ? 'Oferta ' + fd(l.fecha_oferta_nueva || l.fecha_limite_oferta) + (((l.fecha_oferta_nueva ? l.hora_oferta_nueva : l.hora_limite_oferta) || '') ? ' ' + String(l.fecha_oferta_nueva ? l.hora_oferta_nueva : l.hora_limite_oferta).slice(0, 5) + ' h' : '') : '—'}${l.fecha_adjudicacion ? '<br>Adj. ' + fd(l.fecha_adjudicacion) : ''}</td><td class="n" style="white-space:nowrap">${l.estado === 'adjudicada' ? `<b>${clp(montoAdj(l))}</b><div class="small muted">adjudicado</div>` : +l.monto_oferta ? `${clp(l.monto_oferta)}<div class="small muted">oferta</div>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Sin procesos con este filtro.</td></tr>'}
     </tbody></table></div>
     <div class="small muted" style="margin-top:6px">Las cotizaciones de la app se registran aquí solas al marcarlas Enviada, Adjudicada o Perdida. Las licitaciones se agregan con "＋ Nueva". El mes de venta es el de la <b>fecha de adjudicación</b>. Esta información (sin costos) la ve don Nelson en su panel.</div>
   <details class="card" id="gResD" ${GF.resOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:600">📈 Resumen comercial (vendido, ofertas enviadas, tasa de adjudicación, mes a mes) <span class="small muted" style="font-weight:400">— pinche para ver u ocultar</span></summary>
@@ -2676,6 +2683,7 @@ function vGestion() {
   </div>`;
   $('gPer').value = GF.per; $('gUn').value = GF.un; $('gTi').value = GF.tipo;
   if ($('gResD')) $('gResD').ontoggle = () => { GF.resOpen = $('gResD').open; };
+  if ($('gIncD')) { $('gIncD').ontoggle = () => { GF.incOpen = $('gIncD').open; }; incBind($('gIncD'), () => vGestion()); }
   $('gPer').onchange = () => { GF.per = $('gPer').value; vGestion(); }; $('gUn').onchange = () => { GF.un = $('gUn').value; vGestion(); };
   $('gTi').onchange = () => { GF.tipo = $('gTi').value; vGestion(); };
   document.querySelectorAll('[data-glin]').forEach(tr => tr.onclick = () => { GF.tipo = GF.tipo === tr.dataset.glin ? '' : tr.dataset.glin; vGestion(); });
@@ -2749,10 +2757,12 @@ function formLic(l, tipoNuevo) {
       <div class="f" style="margin-top:6px"><div><label>Visita a terreno</label><input type="date" id="lFv" value="${l.fecha_visita || ''}"></div><div class="row" style="gap:10px;align-items:flex-end">${ck('lVx', l.visita_excluyente, 'Excluyente')}${ck('lVk', l.visita_realizada, 'Realizada')}</div></div>
       <div class="f" style="margin-top:6px"><div><label>Ronda de preguntas (fecha límite)</label><input type="date" id="lFp" value="${l.fecha_preguntas || ''}"></div><div class="row" style="align-items:flex-end">${ck('lPk', l.preguntas_enviadas, 'Preguntas enviadas')}</div></div>
       <div class="f" style="margin-top:6px"><div><label>Respuestas del mandante</label><input type="date" id="lFs" value="${l.fecha_respuestas || ''}"></div><div class="row" style="align-items:flex-end">${ck('lSk', l.respuestas_recibidas, 'Respuestas recibidas')}</div></div>
-      <div class="f" style="margin-top:6px"><div><label>Fecha de entrega de oferta</label><input type="date" id="lFl" value="${l.fecha_limite_oferta || ''}"></div><div><label>Nueva fecha de oferta (si el mandante la cambia)</label><input type="date" id="lFn" value="${l.fecha_oferta_nueva || ''}"></div></div>
+      <div class="f" style="margin-top:6px"><div><label>Fecha de entrega de oferta</label><input type="date" id="lFl" value="${l.fecha_limite_oferta || ''}"></div>${D.hasHora ? `<div style="max-width:130px"><label>Hora de entrega</label><input type="time" id="lHl" value="${l.hora_limite_oferta || ''}"></div>` : ''}<div><label>Nueva fecha de oferta (si el mandante la cambia)</label><input type="date" id="lFn" value="${l.fecha_oferta_nueva || ''}"></div>${D.hasHora ? `<div style="max-width:130px"><label>Nueva hora</label><input type="time" id="lHn" value="${l.hora_oferta_nueva || ''}"></div>` : ''}</div>
     </fieldset>
     ${D.hasTram ? `<fieldset id="lTra" style="margin-top:10px;border:1px solid #d6dee8;border-radius:8px;padding:8px 10px"><legend class="small" style="padding:0 4px"><b>Trámites posteriores a la oferta</b> <span class="muted">(aclaraciones técnicas, antecedentes, consultas del mandante)</span></legend>
       <div id="lTrL"></div><button type="button" class="sm" id="lTrA" style="margin-top:6px">＋ Agregar trámite</button></fieldset>` : ''}
+    ${l && Array.isArray(D.incump) && D.incump.some(i => i.licitacion_id === l.id) ? `<details id="lIncD" style="margin-top:10px" ${D.incump.some(i => i.licitacion_id === l.id && i.estado === 'incumplido') ? 'open' : ''}><summary class="small" style="cursor:pointer;color:#b71c1c"><b>⚠ Incumplimientos de este proceso (${D.incump.filter(i => i.licitacion_id === l.id).length})</b></summary>
+      <div class="tw" style="margin-top:6px"><table><thead><tr><th>Fecha</th><th>Responsable</th><th>Incumplimiento</th><th>Estado</th>${!TALLER_ONLY ? '<th></th>' : ''}</tr></thead><tbody>${incFilas(D.incump.filter(i => i.licitacion_id === l.id), false)}</tbody></table></div></details>` : ''}
     <div class="f" style="margin-top:10px" id="lFinB">
       <div id="lCartaB">${ck('lCa', l.carta_excusa, 'Se envió carta de excusa (fundamento)')}</div>
       <div id="lPauB" class="row" style="gap:8px"><div><label>En pausa desde</label><input type="date" id="lFpa" value="${l.fecha_pausa || ''}"></div><div><label>Retomada el</label><input type="date" id="lFrt" value="${l.fecha_retoma || ''}"></div></div>
@@ -2769,6 +2779,7 @@ function formLic(l, tipoNuevo) {
   const visLic = () => { if (!D.hasHitos) return; const e = val('lEs'), rg = val('lRg');
     $('lCartaB').hidden = !['desistida', 'no_presentada'].includes(e); $('lPauB').hidden = e !== 'en_pausa' && !$('lFpa').value; $('lFinB').hidden = $('lCartaB').hidden && $('lPauB').hidden;
     $('lOpo').hidden = rg !== 'oportunidad' && !val('lCt') && !val('lOg'); $('lHit').hidden = rg === 'oportunidad' && !val('lFl') && !val('lFr'); };
+  if ($('lIncD')) incBind($('lIncD'), () => { closeModal(); vGestion(); formLic(byId('licitaciones', l.id)); });
   if (D.hasTram && $('lTrL')) {
     const filaT = (t = {}) => `<div class="row lTrF" style="gap:6px;flex-wrap:wrap;align-items:flex-end;padding:6px 0;border-bottom:1px dashed #e1e7ef">
       <div style="flex:1 1 220px"><label class="small">Qué piden</label><input class="tT" value="${esc(t.t || '')}" placeholder="Ej. Aclarar aspectos técnicos de la oferta"></div>
@@ -2796,7 +2807,7 @@ function formLic(l, tipoNuevo) {
       Object.assign(o, {tipo_registro: val('lRg'), unidad_negocio: val('lUg'), responsable: val('lRe') || respDe(val('lUg')), encargado_estudio: val('lEe') || null,
         fecha_inicio: val('lFi') || null, fecha_reunion: val('lFr') || null, reunion_excluyente: ch('lRx'), reunion_realizada: ch('lRk'),
         fecha_visita: val('lFv') || null, visita_excluyente: ch('lVx'), visita_realizada: ch('lVk'), fecha_preguntas: val('lFp') || null, preguntas_enviadas: ch('lPk'),
-        fecha_respuestas: val('lFs') || null, respuestas_recibidas: ch('lSk'), fecha_limite_oferta: val('lFl') || null, fecha_oferta_nueva: val('lFn') || null,
+        fecha_respuestas: val('lFs') || null, respuestas_recibidas: ch('lSk'), fecha_limite_oferta: val('lFl') || null, fecha_oferta_nueva: val('lFn') || null, ...(D.hasHora ? {hora_limite_oferta: val('lHl') || null, hora_oferta_nueva: val('lHn') || null} : {}),
         carta_excusa: ch('lCa'), fecha_pausa: val('lFpa') || null, fecha_retoma: val('lFrt') || null,
         contacto: val('lCt') || null, origen_negocio: val('lOg') || null, unidades_involucradas: UNEG.map(u => u[0]).filter(k => ch('lUi_' + k)).join(',') || null, puede_licitar: ch('lPl')});
       if (D.hasTram && $('lTrL')) { o.tramites = leeT().filter(t => t.t || t.f); if (o.tramites.some(t => !t.f) && !confirm('Hay un trámite sin fecha límite (no generará alerta). ¿Guardar igual?')) return; }
@@ -3262,7 +3273,8 @@ function subirLogoMand(m, despues) {
 let TALLER_ONLY = false;
 const TEST = {disponible: ['🟢', 'Disponible', '#1e8e3e'], en_uso: ['🔵', 'En operación', '#0b5cad'], taller: ['🟡', 'En taller / mantención', '#b26a00'], fuera_servicio: ['🔴', 'Fuera de servicio', '#b3261e']};
 const TF = {est: '', q: '', tipo: ''};
-async function loadTaller() { try { D.taller = await api('taller_equipos?select=*&order=item.asc.nullslast,clave.asc') || []; D.sinTaller = false; } catch (e) { if (e.message === 'SESSION') throw e; D.taller = []; D.sinTaller = true; } }
+async function loadTaller() { try { D.taller = await api('taller_equipos?select=*&order=item.asc.nullslast,clave.asc') || []; D.sinTaller = false; } catch (e) { if (e.message === 'SESSION') throw e; D.taller = []; D.sinTaller = true; }
+  try { D.tallerHist = await api('taller_historial?select=*&order=f_entrada.desc') || []; } catch (e) { if (e.message === 'SESSION') throw e; D.tallerHist = null; } }
 const fLoc = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const tDias = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 function alertaTaller(t, hoy) {   // misma lógica que la columna "Cumplimiento / Alerta" del Excel de don Juan
@@ -3275,9 +3287,11 @@ function alertaTaller(t, hoy) {   // misma lógica que la columna "Cumplimiento 
   const dt = t.f_entrada ? ` · ${tDias(t.f_entrada, hoy)} d en taller` : '';
   if (!t.f_compromiso) return {n: 'r', txt: 'Falta fecha compromiso del jefe de taller' + dt};
   const d = tDias(hoy, t.f_compromiso);
-  if (d < 0) return {n: 'r', txt: `Atrasado ${-d} d (compromiso ${fd(t.f_compromiso)})` + dt};
-  if (d <= 2) return {n: 'a', txt: `Por salir: ${d === 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' d'} (${fd(t.f_compromiso)})` + dt};
-  return {n: 'a', txt: `En mantención según programa · sale ${fd(t.f_compromiso)} (${d} d)` + dt};
+  const rp = t.reprogramaciones > 0 ? ` · reprogramado ${t.reprogramaciones} ${t.reprogramaciones === 1 ? 'vez' : 'veces'} (original ${fd(t.f_compromiso_original)})` : '';
+  if (d < 0) return {n: 'r', txt: `Atrasado ${-d} d (compromiso ${fd(t.f_compromiso)})` + rp + dt};
+  if (rp && t.f_compromiso_original && hoy > t.f_compromiso_original) return {n: 'r', txt: `Atrasado ${tDias(t.f_compromiso_original, hoy)} d respecto del compromiso original (${fd(t.f_compromiso_original)}) · reprogramado a ${fd(t.f_compromiso)}` + dt};
+  if (d <= 2) return {n: 'a', txt: `Por salir: ${d === 0 ? 'hoy' : d === 1 ? 'mañana' : 'en ' + d + ' d'} (${fd(t.f_compromiso)})` + rp + dt};
+  return {n: 'a', txt: `En mantención según programa · sale ${fd(t.f_compromiso)} (${d} d)` + rp + dt};
 }
 const tChip = a => `<span class="chip" style="white-space:normal;background:${{r: '#fde2e2', a: '#fff1d6', v: '#e3f4e5', b: '#e3eefb'}[a.n]};color:${{r: '#b71c1c', a: '#8a5300', v: '#1b5e20', b: '#0b4f9c'}[a.n]}">${esc(a.txt)}</span>`;
 const tEst = e => { const x = TEST[e] || ['', e, '#666']; return `<span class="chip" style="background:${x[2]}1a;color:${x[2]};border:1px solid ${x[2]}55;white-space:nowrap">${x[0]} ${x[1]}</span>`; };
@@ -3312,7 +3326,7 @@ function vTaller() {
     .tt-tb{table-layout:fixed;width:100%}.tt-tb thead th{position:sticky;top:0;z-index:2;background:#e9f0f8}.tt-tb td{padding:6px 8px;font-size:13px;overflow-wrap:anywhere;vertical-align:middle}.tt-tb tr{cursor:pointer}.tt-ic svg{width:44px;height:28px;vertical-align:middle}
     @media (max-width:720px){.tk{min-width:46%;flex:1 1 46%}.tt-tb thead{display:none}.tt-tb,.tt-tb tbody,.tt-tb tr,.tt-tb td{display:block;width:100%!important}.tt-tb tr{border:1px solid #dbe4ef;border-radius:10px;margin-bottom:8px;background:#fff;padding:4px 2px}.tt-tb td{padding:3px 8px}.tt-tb td:empty{display:none}}</style>
   <div class="row" style="margin-bottom:8px"><div><h2 style="margin:0">🔧 Taller y estado de equipos</h2><div class="small muted">Lo actualizan don Juan Martínez (planificación) y José Hidalgo (jefe de taller), y lo ve gerencia en el panel. Pinche un equipo para actualizarlo.</div></div><span class="sp"></span>
-    <button class="pri" id="tNew">＋ Equipo</button></div>
+    ${D.tallerHist && !TALLER_ONLY ? '<button id="tHist">📋 Historial de mantenciones</button>' : ''}${!TALLER_ONLY ? '<button id="tBit">🕵 Bitácora</button>' : ''}<button class="pri" id="tNew">＋ Equipo</button></div>
   ${(() => { const A = L.map(t => ({t, a: alertaTaller(t, hoy)})).filter(x => ['taller', 'fuera_servicio'].includes(x.t.estado) && !x.t.f_salida && (x.a.n === 'r' || /Por salir/.test(x.a.txt))).sort((x, y) => (x.a.n === 'r' ? 0 : 1) - (y.a.n === 'r' ? 0 : 1));
     return A.length ? `<div class="card" style="border-left:4px solid #b71c1c;padding:10px 12px"><b>🔔 Alarmas de taller (${A.length})</b><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${A.map(x => `<div class="tal" data-tq="${x.t.id}" style="cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="min-width:150px">${esc(x.t.cod || x.t.clave)} · ${esc(x.t.patente || '')}</b>${tChip(x.a)}</div>`).join('')}</div></div>` : ''; })()}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${kp('disponible', '🟢', 'Disponibles', '#1e8e3e')}${kp('en_uso', '🔵', 'En operación', '#0b5cad')}${kp('taller', '🟡', 'En taller', '#b26a00')}${kp('fuera_servicio', '🔴', 'Fuera de servicio', '#b3261e')}${kp('atraso', '⏰', 'Atrasados / sin fecha', '#b71c1c')}${kp('', '📋', 'Todos', '#455a64')}</div>
@@ -3331,6 +3345,8 @@ function vTaller() {
   $('tTi').onchange = e => { TF.tipo = e.target.value; vTaller(); };
   v.querySelectorAll('[data-tq]').forEach(tr => tr.onclick = () => formTaller((D.taller || []).find(t => t.id === tr.dataset.tq)));
   $('tNew').onclick = () => formTaller(null);
+  if ($('tHist')) $('tHist').onclick = verHistorial;
+  if ($('tBit')) $('tBit').onclick = () => verBitacora(null);
 }
 async function guardarTaller(fn, msg) {
   if (GUARDANDO) return; GUARDANDO = true; const btns = [...document.querySelectorAll('#modal button')]; btns.forEach(b => b.disabled = true);
@@ -3350,18 +3366,22 @@ function formTaller(t) {
       <div><label>Ubicación base</label><input id="tUb" list="dlUb" value="${esc(t.ubicacion || '')}"></div>
       <div><label>Mandante / faena asignada</label><input id="tMa" list="dlMa" value="${esc(t.mandante || '')}"></div>
       <div><label>Fecha entrada a taller</label><input type="date" id="tFe" value="${t.f_entrada || ''}"></div>
-      <div><label>Fecha compromiso (jefe de taller)</label><input type="date" id="tFc" value="${t.f_compromiso || ''}"></div>
+      <div><label>Fecha compromiso (jefe de taller)</label><input type="date" id="tFc" value="${t.f_compromiso || ''}">${t.f_compromiso_original && !t.f_salida ? `<div class="small ${t.reprogramaciones > 0 ? '' : 'muted'}" style="${t.reprogramaciones > 0 ? 'color:#b3261e' : ''}">Original: ${fd(t.f_compromiso_original)}${t.reprogramaciones > 0 ? ` · reprogramado ${t.reprogramaciones} ${t.reprogramaciones === 1 ? 'vez' : 'veces'}` : ''}. Si cambia la fecha, cuenta como reprogramación.</div>` : ''}</div>
       <div><label>Fecha real de salida <span class="muted">(solo cuando ya salió)</span></label><input type="date" id="tFs" value="${t.f_salida || ''}" max="${todayISO()}"></div>
       <div style="grid-column:1/-1"><label>Motivo de la mantención / falla</label><input id="tMv" value="${esc(t.motivo || '')}" placeholder="Ej. Mantención 250 h, cambio de orugas, falla hidráulica"></div>
       <div style="grid-column:1/-1"><label>Al salir de taller va a…</label><input id="tDe" list="dlDe" value="${esc(t.destino || '')}" placeholder="Ej. Vuelve a FG COVER (Fenix Gold)"></div>
       <div style="grid-column:1/-1"><label>Notas</label><input id="tNo" value="${esc(t.notas || '')}"></div>
     </div>
     <datalist id="dlUb">${opts('ubicacion')}</datalist><datalist id="dlMa">${opts('mandante')}</datalist><datalist id="dlDe">${DEST.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    ${!nuevo && D.tallerHist && !TALLER_ONLY ? (() => { const H = histDe(t); return `<details style="margin-top:10px" ${H.length ? '' : ''}><summary class="small" style="cursor:pointer"><b>📋 Historial de mantenciones (${H.length})</b></summary>
+      ${H.length ? `<div class="tw" style="max-height:30vh;overflow:auto;margin-top:6px"><table><thead>${histHead(false)}</thead><tbody>${histFilas(H, false)}</tbody></table></div><button type="button" class="sm" id="tHPdf" style="margin-top:6px">📄 PDF del historial de este equipo</button>` : '<div class="small muted" style="margin-top:4px">Aún sin registros. Se agrega uno cada vez que se registra la salida de taller.</div>'}</details>`; })() : ''}
     ${!nuevo && t.actualizado ? `<div class="small muted" style="margin-top:6px">Última actualización: ${fd(fLoc(t.actualizado))}${t.actualizado_por ? ' por ' + esc(t.actualizado_por) : ''}</div>` : ''}
-    <div class="mf">${!nuevo && !TALLER_ONLY ? '<button class="dan" id="tDel">Eliminar</button>' : ''}<span class="sp"></span><button id="tCan">Cancelar</button><button class="pri" id="tOk">Guardar</button></div>`);
+    <div class="mf">${!nuevo && !TALLER_ONLY ? '<button class="dan" id="tDel">Eliminar</button><button class="sm" id="tBitE" type="button">🕵 Cambios de este equipo</button>' : ''}<span class="sp"></span><button id="tCan">Cancelar</button><button class="pri" id="tOk">Guardar</button></div>`);
   $('tEnt').onclick = () => { $('tEs').value = 'taller'; $('tFe').value = todayISO(); $('tFs').value = ''; $('tUb').value = 'TALLER'; };
   $('tSal').onclick = () => { $('tFs').value = todayISO(); const de = val('tDe'); if (/vuelve a/i.test(de)) { $('tEs').value = 'en_uso'; $('tMa').value = de.replace(/^vuelve a\s*/i, ''); $('tUb').value = $('tMa').value; } else { $('tEs').value = 'disponible'; $('tUb').value = 'VIÑITA (Base Central)'; } };
   $('tCan').onclick = closeModal;
+  if ($('tBitE')) $('tBitE').onclick = () => verBitacora(t.clave);
+  if ($('tHPdf')) $('tHPdf').onclick = () => histPDF(`Historial de mantenciones · ${t.cod || t.clave} ${t.patente ? '(' + t.patente + ')' : ''}`, `${(t.tipo || '').trim()} ${t.modelo || ''}${t.anio ? ' · año ' + t.anio : ''}`, histDe(t), false);
   if ($('tDel')) $('tDel').onclick = () => { if (confirm('¿Eliminar este equipo del control de taller?')) guardarTaller(() => del('taller_equipos', t.id), 'Equipo eliminado'); };
   $('tOk').onclick = () => {
     const o = {estado: val('tEs'), ubicacion: val('tUb') || null, mandante: val('tMa') || null, f_entrada: val('tFe') || null, f_compromiso: val('tFc') || null, f_salida: val('tFs') || null, motivo: val('tMv') || null, destino: val('tDe') || null, notas: val('tNo') || null};
@@ -3375,6 +3395,138 @@ function formTaller(t) {
     guardarTaller(() => nuevo ? ins('taller_equipos', o) : upd('taller_equipos', t.id, o), nuevo ? 'Equipo agregado' : 'Equipo actualizado');
   };
 }
+/* --- Historial de mantenciones (taller_historial, se llena solo al registrar la salida) --- */
+const histDe = t => (D.tallerHist || []).filter(h => h.clave === t.clave).sort((a, b) => b.f_entrada.localeCompare(a.f_entrada));
+function histFilas(L, conEquipo) {
+  return L.map(h => `<tr><td>${conEquipo ? `<b>${esc(h.cod || h.clave)}</b> · ${esc(h.patente || '')}<div class="small muted">${esc((h.tipo || '').trim())} ${esc(h.modelo || '')}</div></td><td>` : ''}${fd(h.f_entrada)}</td><td>${h.f_salida ? fd(h.f_salida) : '<span class="muted">sin salida registrada</span>'}</td>
+    <td class="n">${h.dias ?? '—'}</td><td>${(h.f_compromiso_original || h.f_compromiso) ? fd(h.f_compromiso_original || h.f_compromiso) : '—'}${h.reprogramaciones > 0 ? `<div class="small" style="color:#b3261e">reprog. ${h.reprogramaciones}× → ${fd(h.f_compromiso)}</div>` : ''}</td><td class="n" style="${h.atraso > 0 ? 'color:#b71c1c;font-weight:700' : ''}">${h.atraso == null ? '—' : h.atraso > 0 ? h.atraso + ' d' : 'a tiempo'}</td>
+    <td>${esc(h.motivo || '')}${h.notas ? `<div class="small muted">${esc(h.notas)}</div>` : ''}</td><td>${esc(h.destino || '')}</td></tr>`).join('');
+}
+const histHead = conEquipo => `<tr>${conEquipo ? '<th>Equipo</th>' : ''}<th>Entrada</th><th>Salida</th><th class="n">Días</th><th>Compromiso original</th><th class="n">Atraso</th><th>Motivo</th><th>Destino</th></tr>`;
+function histPDF(titulo, sub, L, conEquipo) {
+  const tot = L.filter(h => h.dias != null), prom = tot.length ? (tot.reduce((s, h) => s + h.dias, 0) / tot.length).toFixed(1) : '—', atr = L.filter(h => h.atraso > 0).length;
+  const w = window.open('', '_blank'); if (!w) return alert('El navegador bloqueó la ventana. Permita ventanas emergentes para este sitio.');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#1f2d3d}h1{font-size:18px;margin:0;color:#0b2f5b}.s{color:#566;font-size:12px;margin:4px 0 12px}
+    table{border-collapse:collapse;width:100%;font-size:11.5px}th{background:#0b2f5b;color:#fff;text-align:left;padding:5px 6px}td{border-bottom:1px solid #d8e0ea;padding:5px 6px;vertical-align:top}.n{text-align:right}.muted{color:#889}.small{font-size:10.5px}
+    .k{display:flex;gap:18px;margin:8px 0 12px;font-size:12px}.k b{font-size:15px;color:#0b2f5b;display:block}@media print{body{margin:10mm}}</style></head><body>
+    <div style="display:flex;justify-content:space-between;align-items:center"><div><h1>${esc(titulo)}</h1><div class="s">${esc(sub)}</div></div><img src="${document.querySelector('.logo') ? document.querySelector('.logo').src : ''}" style="height:42px"></div>
+    <div class="k"><div><b>${L.length}</b>pasos por taller</div><div><b>${prom}</b>días promedio en taller</div><div><b>${atr}</b>con atraso</div></div>
+    <table><thead>${histHead(conEquipo)}</thead><tbody>${histFilas(L, conEquipo) || '<tr><td colspan="8">Sin registros.</td></tr>'}</tbody></table>
+    <p class="s">Generado el ${fd(todayISO())} desde la app de Terracop · el historial se registra al marcar la salida de taller.</p><script>setTimeout(()=>print(),400)<\/script></body></html>`);
+  w.document.close();
+}
+function verHistorial() {
+  const H = (D.tallerHist || []).slice().sort((a, b) => b.f_entrada.localeCompare(a.f_entrada)); let q = '', d1 = '', d2 = '';
+  const filtra = () => H.filter(h => (!q || [h.cod, h.clave, h.patente, h.tipo, h.modelo, h.motivo].join(' ').toLowerCase().includes(q.toLowerCase())) && (!d1 || (h.f_salida || h.f_entrada) >= d1) && (!d2 || h.f_entrada <= d2));
+  modal(`<div class="row"><h3 style="margin:0">📋 Historial de mantenciones</h3><span class="sp"></span><button class="sm" id="hPdf">📄 PDF</button></div>
+    <div class="row" style="gap:8px;margin:8px 0"><input id="hQ" placeholder="Equipo, patente, motivo…" style="max-width:240px"><label class="small">Desde <input type="date" id="hD1" style="width:auto"></label><label class="small">Hasta <input type="date" id="hD2" style="width:auto"></label><span class="sp"></span><span class="small muted" id="hN"></span></div>
+    <div class="tw" style="max-height:60vh;overflow:auto"><table><thead>${histHead(true)}</thead><tbody id="hB"></tbody></table></div>
+    <p class="small muted">Cada vez que se registra la salida de taller de un equipo, queda aquí con sus días en taller y su atraso.</p>
+    <div class="mf"><span class="sp"></span><button id="hCer">Cerrar</button></div>`);
+  const pinta = () => { const L = filtra(); $('hB').innerHTML = histFilas(L, true) || '<tr><td colspan="8" class="muted">Sin registros con este filtro.</td></tr>'; $('hN').textContent = `${L.length} registro(s)`; };
+  $('hQ').oninput = e => { q = e.target.value; pinta(); }; $('hD1').onchange = e => { d1 = e.target.value; pinta(); }; $('hD2').onchange = e => { d2 = e.target.value; pinta(); };
+  $('hPdf').onclick = () => histPDF('Historial de mantenciones · Terracop', `${q ? 'Filtro: ' + q + ' · ' : ''}${d1 ? 'desde ' + fd(d1) + ' ' : ''}${d2 ? 'hasta ' + fd(d2) : ''}`.trim() || 'Todos los equipos', filtra(), true);
+  $('hCer').onclick = closeModal; pinta();
+}
+/* --- Incumplimientos de licitaciones (se registran solos; nadie los borra; solo el administrador los revisa) --- */
+const INC_H = {reunion: '👥 Reunión', visita: '🚩 Visita', oferta: '📨 Oferta', tramite: '📎 Trámite'};
+const INC_E = {incumplido: ['Incumplido', '#b71c1c', '#fde2e2'], justificado: ['Justificado', '#8a5300', '#fff1d6'], cumplido: ['Cumplido (dato no marcado)', '#1b5e20', '#e3f4e5']};
+async function loadIncump() {
+  try { await api('rpc/registrar_incumplimientos', {method: 'POST', body: '{}'}); D.incump = await api('lic_incumplimientos?select=*&order=fecha_limite.desc,id.desc') || []; }
+  catch (e) { if (e.message === 'SESSION') throw e; D.incump = null; }
+}
+const incChip = e => { const x = INC_E[e] || [e, '#555', '#eee']; return `<span class="chip" style="background:${x[2]};color:${x[1]};white-space:nowrap">${x[0]}</span>`; };
+function incFilas(L, conProc) {
+  return L.map(i => `<tr ${conProc && i.licitacion_id ? `data-inclic="${i.licitacion_id}" style="cursor:pointer"` : ''}><td class="small" style="white-space:nowrap">${fd(i.fecha_limite)}</td>${conProc ? `<td>${esc(i.mandante || '')}<div class="small muted">${esc((i.proceso || '').slice(0, 60))}${i.codigo ? ' · N° ' + esc(i.codigo) : ''}</div></td>` : ''}
+    <td class="small"><b>${esc(i.responsable || '—')}</b></td><td class="small">${INC_H[i.hito] || i.hito} · ${esc(i.detalle)}${i.excluyente ? ' <b style="color:#b71c1c">· excluyente</b>' : ''}</td>
+    <td>${incChip(i.estado)}${i.justificacion ? `<div class="small muted">${esc(i.justificacion)}</div>` : ''}${(i.revisiones || []).length ? `<div class="small muted" title="${esc((i.revisiones || []).map(r => `${new Date(r.cuando).toLocaleDateString('es-CL')} ${r.quien}: ${r.de} → ${r.a} (${r.motivo || ''})`).join('\n'))}">🕵 ${(i.revisiones || []).length} revisión(es)</div>` : ''}</td>
+    ${!TALLER_ONLY ? `<td class="small" style="white-space:nowrap">${i.estado === 'incumplido' ? `<a href="#" data-incj="${i.id}">Justificar</a> · <a href="#" data-incc="${i.id}">Fue cumplido</a>` : `<a href="#" data-inci="${i.id}">Reabrir</a>`}</td>` : ''}</tr>`).join('');
+}
+function incBind(root, rerender) {
+  const rev = async (id, estado, pregunta) => { const m = prompt(pregunta); if (m == null) return; if (!m.trim()) return alert('Debe escribir el motivo: queda registrado en la revisión.');
+    try { await api(`lic_incumplimientos?id=eq.${id}`, {method: 'PATCH', headers: {Prefer: 'return=minimal'}, body: JSON.stringify({estado, justificacion: m.trim()})}); await loadIncump(); rerender(); toast('Revisión registrada'); }
+    catch (e) { if (e.message === 'SESSION') return showLogin('Su sesión expiró.'); alert(e.message); } };
+  root.querySelectorAll('[data-incj]').forEach(a => a.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); rev(a.dataset.incj, 'justificado', 'Motivo de la justificación (ej.: el mandante suspendió la visita, cambió la fecha por correo…):'); });
+  root.querySelectorAll('[data-incc]').forEach(a => a.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); rev(a.dataset.incc, 'cumplido', '¿Por qué se cumplió? (ej.: sí asistimos, faltó marcarlo en la app; acta de visita del 26-11):'); });
+  root.querySelectorAll('[data-inci]').forEach(a => a.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); rev(a.dataset.inci, 'incumplido', 'Motivo para volver a dejarlo como incumplido:'); });
+  root.querySelectorAll('[data-inclic]').forEach(tr => tr.onclick = () => { const l = byId('licitaciones', tr.dataset.inclic); l && formLic(l); });
+}
+function incHTML() {
+  if (!Array.isArray(D.incump) || !D.incump.length) return '';
+  const I = D.incump, pend = I.filter(i => i.estado === 'incumplido'), porR = {};
+  pend.forEach(i => { const r = i.responsable || '—'; porR[r] = (porR[r] || 0) + 1; });
+  return `<details class="card" id="gIncD" ${GF.incOpen ? 'open' : ''} style="border-left:4px solid ${pend.length ? '#b71c1c' : '#1e8e3e'}"><summary style="cursor:pointer"><b>⚠ Incumplimientos registrados</b> <span class="small muted">— ${pend.length} sin justificar · ${I.length} en total</span>
+    ${Object.keys(porR).length ? `<span class="small" style="margin-left:8px">${Object.entries(porR).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${esc(r)}: <b style="color:#b71c1c">${n}</b>`).join(' · ')}</span>` : ''}</summary>
+    <div class="small muted" style="margin:6px 0">Se registran solos: reuniones y visitas no marcadas como realizadas, ofertas no enviadas a tiempo (si el mandante cambió la fecha, se justifica solo) y trámites vencidos. Nadie los puede borrar; cada revisión queda guardada con quién, cuándo y por qué.</div>
+    <div class="tw" style="max-height:50vh;overflow:auto"><table><thead><tr><th>Fecha</th><th>Mandante / proceso</th><th>Responsable</th><th>Incumplimiento</th><th>Estado</th>${!TALLER_ONLY ? '<th></th>' : ''}</tr></thead><tbody>${incFilas(I, true)}</tbody></table></div></details>`;
+}
+/* --- Bitácora de cambios del taller (solo lectura; nadie la puede borrar) --- */
+const BCAMPO = {estado: 'Estado', ubicacion: 'Ubicación', mandante: 'Mandante', f_entrada: 'Entrada', f_compromiso: 'Compromiso', f_compromiso_original: 'Compromiso original', reprogramaciones: 'Reprogramaciones', f_salida: 'Salida', motivo: 'Motivo', destino: 'Destino', notas: 'Notas', cod: 'Código', patente: 'Patente', tipo: 'Tipo', modelo: 'Modelo', anio: 'Año'};
+const bVal = (k, v) => v == null || v === '' ? '—' : /^f_/.test(k) && /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? fd(String(v).slice(0, 10)) : k === 'estado' ? ((TEST[v] || [])[1] || v) : String(v);
+async function verBitacora(clave) {
+  let B = []; try { B = await api('taller_bitacora?select=*&order=id.desc&limit=' + (clave ? 500 : 400) + (clave ? '&clave=eq.' + encodeURIComponent(clave) : '')) || []; } catch (e) { if (e.message === 'SESSION') return showLogin('Su sesión expiró.'); return alert('La bitácora aún no está activa: ejecute el script sql/33_taller_sin_adulteracion.sql en Supabase.'); }
+  const fila = b => { const c = b.cambios || {}, txt = b.accion === 'modificado' ? Object.entries(c).map(([k, x]) => `<div><b>${esc(BCAMPO[k] || k)}</b>: ${esc(bVal(k, x.antes))} → <b>${esc(bVal(k, x.despues))}</b></div>`).join('') : b.accion === 'creado' ? 'Equipo creado' : '<b style="color:#b71c1c">Equipo eliminado</b>';
+    const d = new Date(b.cuando); return `<tr><td class="small" style="white-space:nowrap">${d.toLocaleDateString('es-CL')} ${d.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</td><td class="small">${esc(b.quien || 'sistema')}</td>${clave ? '' : `<td><b>${esc(b.clave || '')}</b></td>`}<td class="small">${txt}</td></tr>`; };
+  modal(`<h3 style="margin:0 0 4px">🕵 Bitácora de cambios${clave ? ' · ' + esc(clave) : ' del taller'}</h3><p class="small muted" style="margin:0 0 8px">Registro automático de cada cambio: quién, cuándo, qué había antes y qué quedó. Nadie lo puede modificar ni borrar.</p>
+    <div class="tw" style="max-height:62vh;overflow:auto"><table><thead><tr><th>Fecha</th><th>Usuario</th>${clave ? '' : '<th>Equipo</th>'}<th>Cambio</th></tr></thead><tbody>${B.map(fila).join('') || '<tr><td colspan="4" class="muted">Sin cambios registrados todavía.</td></tr>'}</tbody></table></div>
+    <div class="mf"><span class="sp"></span><button id="bCer">Cerrar</button></div>`);
+  $('bCer').onclick = closeModal;
+}
+/* --- Respaldo completo en Excel (solo administrador) --- */
+function xlsxLibro(hojas) {
+  const X = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const serial = iso => dUTC(iso) / 86400000 + 25569, nomH = n => X(n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+  const sheetXml = h => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${h.cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w || 16}" customWidth="1"/>`).join('')}</cols><sheetData>`
+    + `<row r="1">${h.cols.map((c, i) => `<c r="${col(i)}1" s="1" t="inlineStr"><is><t xml:space="preserve">${X(c.t)}</t></is></c>`).join('')}</row>`
+    + h.filas.map((r, ri) => `<row r="${ri + 2}">${r.map((v, ci) => { if (v == null || v === '') return ''; const ref = col(ci) + (ri + 2);
+      if (typeof v === 'number' && isFinite(v)) return `<c r="${ref}" s="${Number.isInteger(v) ? 3 : 4}"><v>${v}</v></c>`;
+      if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return `<c r="${ref}" s="2"><v>${serial(v)}</v></c>`;
+      if (typeof v === 'boolean') return `<c r="${ref}" t="inlineStr"><is><t>${v ? 'Sí' : 'No'}</t></is></c>`;
+      let t = typeof v === 'object' ? JSON.stringify(v) : String(v); if (t.length > 32000) t = t.slice(0, 32000) + ' …(recortado)';
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`; }).join('')}</row>`).join('') + `</sheetData><autoFilter ref="A1:${col(Math.max(0, h.cols.length - 1))}${h.filas.length + 1}"/></worksheet>`;
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${nomH(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${hojas.some(h => h.filas.length) ? `<definedNames>${hojas.map((h, i) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${nomH(h.nombre).replace(/'/g, "''")}'!$A$1:$${col(Math.max(0, h.cols.length - 1))}$${h.filas.length + 1}</definedName>`).join('')}</definedNames>` : ''}</workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>'
+      + '<fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>'
+      + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill></fills>'
+      + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>'
+  };
+  hojas.forEach((h, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(h); });
+  return zipStore(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+async function respaldoCompleto() {
+  if (TALLER_ONLY) return;
+  const btn = $('respB'); if (btn) { btn.disabled = true; btn.textContent = '⏳ Preparando respaldo…'; }
+  try {
+    const leer = async t => { try { return await api(t + '?select=*') || []; } catch (e) { if (e.message === 'SESSION') throw e; return null; } };
+    const TAB = [['Arriendos', 'arriendos'], ['Períodos', 'periodos'], ['EDP', 'edps'], ['Horómetros', 'horometros'], ['Cotizaciones', 'cotizaciones'], ['Licitaciones', 'licitaciones'], ['Mandantes', 'mandantes'], ['Flota', 'flota'],
+      ['Taller (estado actual)', 'taller_equipos'], ['Historial de taller', 'taller_historial'], ['Personal', 'personal'], ['Materiales', 'materiales'], ['Tipos de equipo', 'equipo_tipos'], ['Parámetros', 'parametros']];
+    const OMIT = ['logo', 'firma', 'imagen', 'foto'], hojas = [], resumen = [];
+    for (const [nom, t] of TAB) {
+      const R = await leer(t); if (R == null) { resumen.push([nom, t, 'sin acceso / no existe']); continue; }
+      R.forEach(r => {   // columnas legibles junto a los códigos internos
+        if ('mandante_id' in r) r.mandante_nombre = (byId('mandantes', r.mandante_id) || {}).nombre || '';
+        if ('flota_id' in r) { const f = byId('flota', r.flota_id); r.equipo_patente = f ? [f.codigo, f.patente].filter(Boolean).join(' · ') : ''; }
+        if ('arriendo_id' in r) r.arriendo_descripcion = (byId('arriendos', r.arriendo_id) || {}).descripcion || '';
+      });
+      const keys = [...new Set(R.flatMap(r => Object.keys(r)))].filter(k => !OMIT.includes(k));
+      hojas.push({nombre: nom, cols: keys.map(k => ({t: k, w: /^(id|.*_id)$/.test(k) ? 12 : /desc|notas|titulo|items|alcance|proyecto|servicio|tramites/.test(k) ? 40 : 15})), filas: R.map(r => keys.map(k => r[k]))});
+      resumen.push([nom, t, R.length]);
+    }
+    hojas.unshift({nombre: 'Resumen', cols: [{t: 'Hoja', w: 26}, {t: 'Tabla en la base', w: 22}, {t: 'Registros', w: 14}], filas: [['Respaldo completo de la app de arriendos y licitaciones de Terracop', '', ''], ['Generado el ' + fd(todayISO()) + ' por ' + (SESSION.email || ''), '', ''], ['', '', ''], ...resumen]});
+    const blob = xlsxLibro(hojas), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `Respaldo Terracop arriendos y licitaciones ${todayISO()}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+    try { await api('ajustes', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({clave: 'ultimo_respaldo', valor: todayISO()})}); D.ajustesMap = D.ajustesMap || {}; D.ajustesMap.ultimo_respaldo = todayISO(); } catch (e) {}
+    toast('Respaldo descargado. Guárdelo en su computador o envíeselo por correo.');
+  } catch (e) { if (e.message === 'SESSION') return showLogin('Su sesión expiró.'); alert('No se pudo generar el respaldo: ' + e.message); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = '⬇ Respaldo completo (Excel)'; } }
+}
+
 /* ---------------- Inicio de sesión ---------------- */
 function showLogin(msg) { $('login').hidden = false; $('nav').hidden = true; $('logout').hidden = true; $('view').innerHTML = ''; $('lErr').textContent = msg || ''; }
 async function start() {
