@@ -36,6 +36,16 @@
   .rs-top{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}
   .oc-t{width:100%;border-collapse:separate;border-spacing:3px;margin-top:6px;table-layout:fixed}.oc-t th{background:#1f3864;color:#fff;font-size:11px;font-weight:700;padding:5px 4px;border-radius:6px;line-height:1.15;text-align:center}.oc-t th span{font-weight:400;font-size:10px;opacity:.85}
   .oc-t td{text-align:center;padding:6px 3px;border-radius:8px;vertical-align:top}.oc-t td.okc{cursor:pointer}.oc-t td.okc:hover{filter:brightness(.96)}.ocn{font-size:22px;font-weight:800;line-height:1.1}.ocp{font-size:14px;font-weight:700}.ocs{font-size:10px;opacity:.85;line-height:1.2;margin-top:2px}
+  .rs-izq{flex:1 1 520px;display:flex;flex-direction:column;gap:10px;min-width:320px}
+  .pf-box{padding:10px 12px;border:1px solid #f0c9c9;border-radius:12px;background:linear-gradient(180deg,#fffafa,#fff)}
+  .pf-tg{display:flex;border:1px solid #cfd8e3;border-radius:8px;overflow:hidden}.pf-tg button{border:0;background:#fff;padding:4px 10px;font-size:12px;cursor:pointer}.pf-tg button.on{background:#1f3864;color:#fff}
+  .pf-k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.pf-kc{border-left:4px solid var(--c);background:#fff;border-radius:8px;padding:6px 8px;box-shadow:0 1px 2px rgba(0,0,0,.05)}.pf-kc span{display:block;font-size:11px;color:#556}.pf-kc b{display:block;font-size:18px;color:var(--c);margin:2px 0}.pf-kc i{font-style:normal;font-size:10.5px;color:#778}
+  .pf-sim{background:#f3f8f3;border-radius:8px;padding:6px 8px;margin-bottom:6px}.pf-sim input{width:100%;accent-color:#2e7d32}
+  .pf-ley{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:11px;margin:2px 0 4px}.pf-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  .pf-row{display:grid;grid-template-columns:minmax(150px,38%) 1fr;gap:8px;align-items:center;padding:4px 2px;border-bottom:1px dashed #eee;cursor:pointer}.pf-row:hover{background:#fafcff}
+  .pf-lab{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:1.2}.pf-ic svg{width:34px;height:22px}
+  .pf-bar{display:flex;height:22px;background:#f1f4f8;border-radius:6px;overflow:hidden}.pf-g,.pf-p{height:100%;display:flex;align-items:center;justify-content:center;min-width:0;transition:width .6s}.pf-g{background:linear-gradient(90deg,#66bb6a,#43a047)}.pf-p{background:linear-gradient(90deg,#ef5350,#e53935)}.pf-g span,.pf-p span{color:#fff;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;padding:0 4px}
+  @media (max-width:720px){.pf-k{grid-template-columns:1fr}.pf-row{grid-template-columns:1fr}}
   .rs-der{flex:0 1 470px;display:flex;flex-direction:column;gap:10px;min-width:300px}.rs-der .oc-box,.rs-der .meta-box{flex:none;width:100%;box-sizing:border-box}
   .oc-box{flex:0 1 400px;padding:8px 10px;border:1px solid #d6e2f0;border-radius:10px;background:#f9fbfe}
   .oc-bts{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.ock{display:flex;align-items:center;gap:5px;padding:3px 7px;border:1px solid #d6e0ec;border-left:3px solid var(--c);border-radius:7px;background:#fff;cursor:pointer;font-size:11.5px}.ock b{color:var(--c)}
@@ -894,9 +904,9 @@ function renderResumen() {
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
       <div class="cap">Venta de cada arriendo repartida en los meses de su período: los contratos de varios meses (ej. 540 h = 3 meses) en partes iguales desde el mes de inicio; los períodos cortos según los días de cada mes. La movilización y desmovilización se reparten igual, junto con el arriendo (montos netos). Mes ${fin}.</div></div>
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
-    <div class="rs-top"><div class="tblwrap" style="flex:1 1 520px;margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
+    <div class="rs-top"><div class="rs-izq"><div class="tblwrap" style="margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
-      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
+      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div><div id="perdBox">${(() => { try { return perdidaHTML(); } catch (e) { console.error(e); return ''; } })()}</div></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
   box.hidden = false;
@@ -1322,13 +1332,13 @@ function ocupHTML() {
   const E = ocEquipos(); if (!E.length) return '';
   const n = E.length, c = k => E.filter(x => x.cat === k).length, pc = v => Math.round(v / n * 100);
   const ocu = c('arriendo') + c('operacion'), dis = c('disponible'), atr = E.filter(x => ptAtr(x.t)).length, tf = c('taller') + c('fuera_servicio');
-  const seg = Object.keys(OC_CAT).filter(k => c(k)).map(k => `<div title="${OC_CAT[k][1]}: ${c(k)} (${pc(c(k))}%)" style="width:${c(k) / n * 100}%;background:${OC_CAT[k][2]};height:100%"></div>`).join('');
+  const seg = Object.keys(OC_CAT).filter(k => c(k) && k !== 'interno').map(k => `<div title="${OC_CAT[k][1]}: ${c(k)} (${pc(c(k))}%)" style="width:${c(k) / Math.max(1, n - c('interno')) * 100}%;background:${OC_CAT[k][2]};height:100%"></div>`).join('');
   const bt = (k, ic, tx, v, col) => `<button type="button" class="ock" data-ock="${k}" style="--c:${col}"><span>${ic} ${tx}</span><b>${v}</b></button>`;
-  const op = ocu + c('interno'), mant = tf, pcs = [pc(op), pc(mant), pc(dis)];
+  const nI = c('interno'), nB = Math.max(1, n - nI), pcb = v => Math.round(v / nB * 100), op = ocu, mant = tf, pcs = [pcb(op), pcb(mant), pcb(dis)];
   const td = (v, p, sub, bg, fg, cls, k) => `<td class="${cls || ''}" ${k ? `data-ock="${k}" title="Ver los equipos"` : ''} style="background:${bg};color:${fg}"><div class="ocn">${v}</div>${p != null ? `<div class="ocp">${p}%</div>` : ''}${sub ? `<div class="ocs">${sub}</div>` : ''}</td>`;
   return `<div class="oc-box"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:13px;color:var(--navy)">🏗️ Ocupación de maquinaria pesada</b><span class="cap"><a href="#" data-ocx="1" class="noprint">⬇ Excel</a></span></div>
     <table class="oc-t"><thead><tr><th>N° equipos</th><th>En operación<br><span>arriendo / faena</span></th><th>En mantención<br><span>taller o falla</span></th><th>Disponibles<br><span>buscar negocios</span></th></tr></thead>
-      <tbody><tr>${td(n, null, 'maquinaria pesada', '#f4f7fb', '#1f3864', 'okc', '')}${td(op, pcs[0], `${c('arriendo')} arriendo · ${c('operacion')} faena${c('interno') ? ' · ' + c('interno') + ' interno' : ''}`, '#e8f1fb', '#0b5cad', 'okc', 'opall')}${td(mant, pcs[1], `${c('taller')} taller · ${c('fuera_servicio')} falla`, '#fff4e0', '#a35f00', 'okc', 'mant')}${td(dis, pcs[2], dis ? '¡a buscarles pega!' : '', pcs[2] >= 30 ? '#e53935' : pcs[2] >= 15 ? '#fb8c00' : '#43a047', '#fff', 'okc', 'disponible')}</tr></tbody></table>
+      <tbody><tr>${td(n - nI, null, 'maquinaria pesada' + (nI ? ` <br>+${nI} uso interno (no se cuenta)` : ''), '#f4f7fb', '#1f3864', 'okc', '')}${td(op, pcs[0], `${c('arriendo')} arriendo · ${c('operacion')} faena`, '#e8f1fb', '#0b5cad', 'okc', 'opall')}${td(mant, pcs[1], `${c('taller')} taller · ${c('fuera_servicio')} falla`, '#fff4e0', '#a35f00', 'okc', 'mant')}${td(dis, pcs[2], dis ? '¡a buscarles pega!' : '', pcs[2] >= 30 ? '#e53935' : pcs[2] >= 15 ? '#fb8c00' : '#43a047', '#fff', 'okc', 'disponible')}</tr></tbody></table>
     ${(() => { const S = ocSinEquipo(); return S.length ? `<div class="cap" style="margin-top:5px;color:#b3261e">⚠ ${S.length} arriendo${S.length > 1 ? 's' : ''} vigente${S.length > 1 ? 's' : ''} sin máquina asignada en la app (${S.map(x => esc(x.mand || '')).join(', ')}): no se puede saber qué equipo es. Al asignarlo, cuenta como "En arriendo".</div>` : ''; })()}
     <div style="display:flex;height:9px;border-radius:5px;overflow:hidden;background:#e3e9f1;margin-top:6px">${seg}</div>
     <div class="oc-bts">${bt('arriendo', '🟦', 'En arriendo', c('arriendo'), '#0b5cad')}${bt('operacion', '🟪', 'Contrato faena', c('operacion'), '#6a1b9a')}${c('interno') ? bt('interno', '⬜', 'Uso interno', c('interno'), '#78909c') : ''}${bt('disponible', '🟩', 'Disponibles', dis, '#1e8e3e')}${bt('taller', '🟨', 'En taller', c('taller'), '#c27c00')}${bt('fuera_servicio', '🟥', 'Falla / fuera', c('fuera_servicio'), '#b3261e')}${bt('atraso', '⏰', 'Atrasados', atr, '#b71c1c')}${bt('', '📋', 'Todos', n, '#455a64')}</div>
@@ -1409,6 +1419,64 @@ function excelEquipos() {
   a.href = URL.createObjectURL(blob); a.download = `Equipos Terracop ${hoy}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
 }
 
+/* ===== DINERO QUE SE DEJA DE GANAR (máquinas disponibles) vs. lo que generan las que trabajan ===== */
+const PF_NOM = {excavadora: 'Excavadora', retro: 'Retroexcavadora', bulldozer: 'Bulldozer', cargador: 'Cargador frontal', minicargador: 'Minicargador', motoniveladora: 'Motoniveladora', rodillo: 'Rodillo', planta: 'Planta seleccionadora', camion: 'Camión tolva', martillo: 'Martillo hidráulico', grua: 'Camión pluma', aljibe: 'Aljibe', generico: 'Otro equipo'};
+const pfFam = txt => { const t = String(txt || '').toLowerCase(); if (/planta|seleccionadora|chancador/.test(t)) return 'planta'; if (/minicargador|bobcat/.test(t)) return 'minicargador'; return mqFam(t); };
+const PF_H = 180, PF_D = 25;   // horas de un mes de arriendo y días de arriendo por mes para pasar tarifas a valor mensual
+let PERD = {per: 'mes', sim: 0};
+let TREF = null;   // valores de referencia guardados en la base (los define el administrador)
+function pfOverrides() { const o = {}; (TREF || []).forEach(r => { o[r.familia] = +r.valor_mes; }); return o; }
+function pfRefs() {   // valor mensual de referencia por tipo = promedio de lo cobrado en los arriendos de la app
+  const acc = {};
+  (PERG || []).filter(x => !x.serv && x.modalidad !== 'global').forEach(x => (x.per || []).forEach(p => {
+    const t = +p.tarifa || +x.tarifa || 0; if (!t) return; const m = x.modalidad === 'hora' ? t * PF_H : x.modalidad === 'dia' ? t * PF_D : x.modalidad === 'mes' ? t : 0; if (!m) return;
+    const f = pfFam(x.eq); (acc[f] = acc[f] || {s: 0, n: 0, mand: new Set()}); acc[f].s += m; acc[f].n++; if (x.mand) acc[f].mand.add(x.mand); }));
+  const ov = pfOverrides(), out = {};
+  Object.keys(PF_NOM).forEach(f => { const a = acc[f]; out[f] = ov[f] ? {v: +ov[f], fuente: 'estimado'} : a ? {v: a.s / a.n, fuente: 'historial', n: a.n, mand: [...a.mand]} : {v: 0, fuente: 'sin datos'}; });
+  return out;
+}
+function perdidaHTML() {
+  const E = (typeof ocEquipos === 'function' ? ocEquipos() : []).filter(x => x.cat !== 'interno'); if (!E.length) return '';
+  const R = pfRefs(), fac = PERD.per === 'dia' ? 1 / 30 : PERD.per === 'anio' ? 12 : 1, per = {dia: 'por día', mes: 'por mes', anio: 'por año'}[PERD.per];
+  const fam = {}; E.forEach(x => { const f = pfFam((x.t.tipo || '') + ' ' + (x.t.modelo || '')); (fam[f] = fam[f] || {gen: [], par: [], tal: []}); (['arriendo', 'operacion'].includes(x.cat) ? fam[f].gen : x.cat === 'disponible' ? fam[f].par : fam[f].tal).push(x.t); });
+  const filas = Object.entries(fam).map(([f, g]) => ({f, g, ref: R[f] || {v: 0}, gen: g.gen.length * (R[f] || {v: 0}).v, par: g.par.length * (R[f] || {v: 0}).v, tal: g.tal.length * (R[f] || {v: 0}).v})).sort((a, b) => b.par - a.par || b.gen - a.gen);
+  const totGen = filas.reduce((s, r) => s + r.gen, 0), totPar = filas.reduce((s, r) => s + r.par, 0), totTal = filas.reduce((s, r) => s + r.tal, 0);
+  const disp = filas.flatMap(r => r.g.par.map(t => ({t, v: r.ref.v}))).sort((a, b) => b.v - a.v), nDisp = disp.length, sim = Math.min(PERD.sim, nDisp);
+  const rec = disp.slice(0, sim).reduce((s, d) => s + d.v, 0), sinRef = filas.filter(r => !r.ref.v && (r.g.par.length || r.g.gen.length));
+  const M = v => clp(v * fac), mx = Math.max(1, ...filas.map(r => r.gen + r.par));
+  const metaAhora = typeof META_MES !== 'undefined' ? META_MES : 300000000;
+  const barra = r => { const wg = r.gen / mx * 100, wp = r.par / mx * 100;
+    return `<div class="pf-row" data-pff="${r.f}" title="Pinche para ver los equipos"><div class="pf-lab"><span class="pf-ic">${mqSvg(mqFam(r.f === 'planta' ? 'chancador' : r.f === 'minicargador' ? 'cargador' : r.f))}</span><span>${PF_NOM[r.f] || r.f}<span class="cap"> · ${r.g.gen.length} trabajando · <b style="color:#c62828">${r.g.par.length} parado${r.g.par.length === 1 ? '' : 's'}</b></span></span></div>
+      <div class="pf-bar">${r.ref.v ? `<div class="pf-g" style="width:${wg}%"><span>${r.gen ? M(r.gen) : ''}</span></div><div class="pf-p" style="width:${wp}%"><span>${r.par ? M(r.par) : ''}</span></div>` : `<div class="cap" style="padding:3px 6px">sin precio de referencia${ADMIN ? ` · <a href="#" data-pfe="${r.f}">ingresar valor</a>` : ''}</div>`}</div></div>`; };
+  return `<div class="pf-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:14px;color:var(--navy)">💸 Lo que dejamos de ganar por máquinas disponibles</b>
+      <div class="pf-tg">${[['dia', 'Diario'], ['mes', 'Mensual'], ['anio', 'Anual']].map(([k, t]) => `<button type="button" data-pfp="${k}" class="${PERD.per === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    <div class="pf-k"><div class="pf-kc" style="--c:#c62828"><span>🔴 Se deja de ganar ${per}</span><b>${M(totPar - rec)}</b><i>${nDisp - sim} máquina${nDisp - sim === 1 ? '' : 's'} disponible${nDisp - sim === 1 ? '' : 's'}</i></div>
+      <div class="pf-kc" style="--c:#2e7d32"><span>🟢 Generan hoy ${per}</span><b>${M(totGen + rec)}</b><i>en arriendo y contrato faena${rec ? ' + simulación' : ''}</i></div>
+      <div class="pf-kc" style="--c:#0b5cad"><span>🎯 Potencial con todo arrendado</span><b>${M(totGen + totPar)}</b><i>${Math.round((totGen + totPar) / metaAhora * 100)}% de la meta mensual de ${clp(metaAhora)}</i></div></div>
+    <div class="pf-sim"><label class="cap">🧮 Simular: si arrendamos <b>${sim}</b> de las ${nDisp} disponibles (las de mayor valor primero) → <b style="color:#2e7d32">+${M(rec)}</b> ${per}</label><input type="range" min="0" max="${nDisp}" value="${sim}" id="pfSim"></div>
+    <div class="pf-ley"><span><i style="background:#43a047"></i>generando</span><span><i style="background:#e53935"></i>se deja de ganar</span><span class="cap">valores ${per}, según el promedio cobrado por tipo de equipo</span></div>
+    ${filas.map(barra).join('')}
+    ${totTal ? `<div class="cap" style="margin-top:6px">🔧 Además, ${filas.reduce((s, r) => s + r.g.tal.length, 0)} máquina(s) en taller o con falla equivalen a ${M(totTal)} ${per} que no se pueden ofrecer hoy.</div>` : ''}
+    <details style="margin-top:6px"><summary class="cap" style="cursor:pointer">¿De dónde salen los valores?</summary><div class="cap" style="margin-top:4px">Valor mensual de referencia de cada tipo = promedio de las tarifas cobradas en los arriendos registrados en la app (Fenix Gold, Alerce, etc.): por hora × ${PF_H} h, por día × ${PF_D} días, por mes tal cual. Mezcla arriendos con y sin operador. Uso interno Terracop no se cuenta.
+      <table style="margin-top:4px">${Object.entries(R).filter(([f]) => fam[f]).map(([f, r]) => `<tr><td>${PF_NOM[f]}</td><td class="n">${r.v ? clp(r.v) + '/mes' : '—'}</td><td>${r.fuente === 'historial' ? `promedio de ${r.n} período(s) · ${esc((r.mand || []).join(', '))}` : r.fuente === 'estimado' ? 'valor de referencia definido por el administrador' : 'sin arriendos registrados'} ${ADMIN ? `<a href="#" data-pfe="${f}">${r.fuente === 'historial' ? 'ajustar' : 'editar'}</a>` : ''}</td></tr>`).join('')}</table>
+      ${sinRef.length ? `<div style="color:#b3261e;margin-top:4px">⚠ Sin precio para: ${sinRef.map(r => PF_NOM[r.f]).join(', ')}. Mientras no tengan valor, no suman a la pérdida.${ADMIN ? '' : ' Los define Alejandro Osorio.'}</div>` : ''}</div></details></div>`;
+}
+function renderPerdida() { const b = $('perdBox'); if (b) b.innerHTML = perdidaHTML(); }
+document.addEventListener('click', e => {
+  const p = e.target.closest && e.target.closest('[data-pfp]'); if (p) { PERD.per = p.dataset.pfp; renderPerdida(); return; }
+  const ed = e.target.closest && e.target.closest('[data-pfe]'); if (ed) { e.preventDefault(); const f = ed.dataset.pfe, R = pfRefs();
+    const v = prompt(`Valor MENSUAL de referencia para ${PF_NOM[f]} (solo números). Deje vacío para volver al promedio cobrado:`, R[f] && R[f].v ? String(Math.round(R[f].v)) : ''); if (v === null) return;
+    const n = +String(v).replace(/[^\d]/g, '');
+    (async () => { try { if (n) await api('tarifas_referencia?on_conflict=familia', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({familia: f, valor_mes: n})});
+        else await api('tarifas_referencia?familia=eq.' + encodeURIComponent(f), {method: 'DELETE'});
+        TREF = await api('tarifas_referencia?select=*') || []; renderPerdida(); } catch (er) { alert(er.message === 'SESSION' ? 'Su sesión expiró.' : 'No se pudo guardar: ' + er.message + (/(relation|does not exist|404)/i.test(er.message) ? ' (falta ejecutar el script 37 en Supabase)' : '')); } })(); return; }
+  const r = e.target.closest && e.target.closest('[data-pff]'); if (r && !e.target.closest('[data-pfe]')) { const f = r.dataset.pff, E = ocEquipos().filter(x => x.cat !== 'interno' && pfFam((x.t.tipo || '') + ' ' + (x.t.modelo || '')) === f), R = pfRefs();
+    $('mTitle').textContent = `${PF_NOM[f]} · ${E.length} equipo(s) · referencia ${R[f] && R[f].v ? clp(R[f].v) + '/mes' : 'sin precio'}`;
+    $('mBody').innerHTML = `<div class="tblwrap"><table class="pt-tb"><thead><tr><th>Equipo</th><th>Situación</th><th class="n">Valor mensual</th></tr></thead><tbody>${E.sort((a, b) => (a.cat === 'disponible' ? 0 : 1) - (b.cat === 'disponible' ? 0 : 1)).map(x => `<tr data-ocq="${esc(x.t.id)}" style="cursor:pointer"><td><b>${esc(x.t.cod || x.t.clave)}</b> · ${esc(x.t.patente || '')}<div class="cap">${esc(x.t.modelo || '')}${x.t.anio ? ' · ' + x.t.anio : ''}</div></td><td>${x.cat === 'disponible' ? '<b style="color:#c62828">🔴 Parado · disponible</b>' : ['arriendo', 'operacion'].includes(x.cat) ? '<span style="color:#2e7d32">🟢 ' + OC_CAT[x.cat][1] + '</span>' : esc(OC_CAT[x.cat][1])}</td><td class="n">${R[f] && R[f].v ? clp(R[f].v) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+    $('modal').hidden = false; $('mBody').querySelectorAll('[data-ocq]').forEach(tr => tr.onclick = () => detalleTaller(TALL.find(t => t.id === tr.dataset.ocq))); }
+});
+document.addEventListener('input', e => { if (e.target && e.target.id === 'pfSim') { PERD.sim = +e.target.value; const pos = e.target.value; renderPerdida(); const s = $('pfSim'); if (s) { s.value = pos; s.focus(); } } });
+
 function ventaLista() {
   const V = (TALL || []).filter(t => t.venta === 'en_venta');
   $('mTitle').textContent = `Equipos en venta (${V.length})`;
@@ -1420,8 +1488,8 @@ document.addEventListener('click', e => { const x = e.target.closest && e.target
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ock]'); if (b) { e.preventDefault(); ocLista(b.dataset.ock); } });
 function ocLista(cat) {
   if (cat === 'venta') return ventaLista();
-  const E = ocEquipos().filter(x => !cat || (cat === 'atraso' ? ptAtr(x.t) : cat === 'opall' ? ['arriendo', 'operacion', 'interno'].includes(x.cat) : cat === 'mant' ? ['taller', 'fuera_servicio'].includes(x.cat) : x.cat === cat)), hoy = hoyU();
-  const tit = !cat ? 'Toda la maquinaria pesada' : cat === 'atraso' ? 'Maquinaria atrasada en taller o sin fecha' : cat === 'opall' ? 'En operación (arriendo, contrato faena y uso interno)' : cat === 'mant' ? 'En mantención (taller o falla)' : OC_CAT[cat][1];
+  const E = ocEquipos().filter(x => !cat || (cat === 'atraso' ? ptAtr(x.t) : cat === 'opall' ? ['arriendo', 'operacion'].includes(x.cat) : cat === 'mant' ? ['taller', 'fuera_servicio'].includes(x.cat) : x.cat === cat)), hoy = hoyU();
+  const tit = !cat ? 'Toda la maquinaria pesada' : cat === 'atraso' ? 'Maquinaria atrasada en taller o sin fecha' : cat === 'opall' ? 'En operación (arriendo y contrato faena)' : cat === 'mant' ? 'En mantención (taller o falla)' : OC_CAT[cat][1];
   $('mTitle').innerHTML = `${esc(tit)} (${E.length}) <a href="#" data-ocx="1" class="noprint" style="font-size:13px;font-weight:400;margin-left:8px">⬇ Excel de equipos</a>`;
   $('mBody').innerHTML = E.length ? `<div class="tblwrap" style="max-height:65vh;overflow:auto"><table class="pt-tb"><thead><tr><th>Equipo</th><th>Dónde está</th><th>Situación</th></tr></thead><tbody>
     ${E.map(x => { const t = x.t, a = x.arr; return `<tr data-ocq="${esc(t.id)}" style="cursor:pointer"><td><span class="pt-ic">${mqSvg(mqFam((t.tipo || '') + ' ' + (t.modelo || '')))}</span> <b>${esc(t.cod || t.clave)}</b> · ${esc(t.patente || '')}<div class="cap">${esc((t.tipo || '').trim())} ${esc(t.modelo || '')}${t.anio ? ' · ' + t.anio : ''}</div></td>
@@ -1472,6 +1540,7 @@ async function loadLive() {
     renderUbic(); try { renderGestion(); } catch (e) {} try { renderResumen(); } catch (e) {}
     try { TALL = await api('taller_equipos?select=*&order=item.asc.nullslast,clave.asc'); if (Array.isArray(TALL)) TALL = TALL.filter(t => t.venta !== 'vendido'); } catch (e) { if (e.message === 'SESSION') throw e; TALL = null; }
     try { THIST = await api('taller_historial?select=*&order=f_entrada.desc'); } catch (e) { if (e.message === 'SESSION') throw e; THIST = null; }
+    try { TREF = await api('tarifas_referencia?select=*'); } catch (e) { if (e.message === 'SESSION') throw e; TREF = null; }
     try { await api('rpc/registrar_incumplimientos', {method: 'POST', body: '{}'}); INC = await api('lic_incumplimientos?select=*&order=fecha_limite.desc,id.desc'); } catch (e) { if (e.message === 'SESSION') throw e; INC = null; }
     try { renderGestion(); } catch (e) {}
     try { renderTaller(); } catch (e) { console.error(e); }
@@ -1648,7 +1717,7 @@ $('clear').addEventListener('click', () => { try { localStorage.removeItem(KEY);
 const drop = $('empty');
 ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (!CLOUD || ADMIN) drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-document.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && (!CLOUD || ADMIN)) loadFile(f); });
+document.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && !CLOUD) loadFile(f); });   // con datos en vivo no se cargan planillas por arrastre
 if (CLOUD) { $('empty').hidden = true; startCloud(); }
 else { try { const s = localStorage.getItem(KEY); if (s) render(JSON.parse(s, revive)); } catch (e) { /* first visit or storage blocked */ } }
 })();
