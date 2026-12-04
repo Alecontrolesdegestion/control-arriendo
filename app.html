@@ -695,8 +695,15 @@ function vArriendo(id) {
       <div class="small muted" style="margin-top:6px">Escriba el horómetro inicial y final <b>tal como viene en el report</b>, aunque el inicial no calce con el final del día anterior: la app marca el salto, pero guarda lo que le enviaron. Si no trabajó, ponga el mismo valor en inicial y final y elija el estado del día.${esHora ? '' : ' Equipos sin horómetro (como el martillo): deje los horómetros vacíos.'}</div>
       <div class="row" style="margin-top:10px"><span id="hMsg" class="small"></span><span class="sp"></span><button class="pri" id="hOk">Guardar</button></div></div>
       <div class="card tw"><table><thead><tr><th>Fecha</th><th>N° report</th><th class="n">Inicial</th><th class="n">Final</th><th class="n">Horas</th><th class="n">Acum.</th><th>Estado</th><th>Observación</th><th></th></tr></thead><tbody>${filasHoro(a, c)}</tbody></table></div>`;
-    const chk = () => { const i = num(val('hI')), x = num(val('hX')); $('hMsg').textContent = i != null && x != null ? (x < i ? '⚠ El final es menor que el inicial.' : `${nf(x - i, 1)} h${lastH && i !== +lastH.h_fin ? ` · ⚠ salto de ${nf(i - lastH.h_fin, 1)} h respecto del último final (${nf(lastH.h_fin, 1)}): se guarda igual` : ''}`) : (lastH && i != null && i !== +lastH.h_fin ? `⚠ El inicial no calza con el último final (${nf(lastH.h_fin, 1)}). Se guardará tal cual.` : ''); };
-    $('hI').oninput = chk; $('hX').oninput = chk;
+    const chk = () => { const i = num(val('hI')), x = num(val('hX')), f = val('hF') || todayISO();
+      const ant = c.hor.filter(h => h.h_fin != null && h.fecha <= f).pop(), sig = c.hor.find(h => h.h_ini != null && h.fecha > f);   // vecinos según la fecha elegida, no el último registro
+      const m = [];
+      if (i != null && x != null) m.push(x < i ? '⚠ El final es menor que el inicial.' : `${nf(x - i, 1)} h`);
+      if (ant && i != null && i !== +ant.h_fin) m.push(`⚠ salto de ${nf(i - ant.h_fin, 1)} h respecto del final del ${fd(ant.fecha)} (${nf(ant.h_fin, 1)})`);
+      if (sig && x != null && x !== +sig.h_ini) m.push(`⚠ no calza con el inicial del ${fd(sig.fecha)} (${nf(sig.h_ini, 1)})`);
+      if (sig) m.push(`se guardará en su fecha, antes del ${fd(sig.fecha)}`);
+      $('hMsg').textContent = m.join(' · ') + (m.some(t => t.startsWith('⚠ s') || t.startsWith('⚠ n')) ? ': se guarda igual' : ''); };
+    $('hI').oninput = chk; $('hX').oninput = chk; $('hF').oninput = $('hF').onchange = chk;
     if ($('hTog')) $('hTog').onclick = e => { e.preventDefault(); const oculto = T.classList.toggle('nohoro'); try { localStorage.setItem('horo_' + a.id, oculto ? '0' : '1'); } catch (er) {} $('hTog').textContent = oculto ? 'Mostrar horómetro' : 'Este equipo no usa horómetro: ocultarlo'; };
     if ($('hCnt')) $('hCnt').onchange = () => { if (!D.hasConteo) return alert('Para usar esta opción ejecute primero sql/05_conteo_dias.sql en Supabase.'); guardar(() => upd('arriendos', a.id, {conteo_dias: val('hCnt')}), 'Conteo de días actualizado'); };
     $('hExp').onclick = () => exportHoro(a, c);
