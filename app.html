@@ -1177,7 +1177,7 @@ function formMandante(m) {
 const AJ = k => (D.ajustesMap || {})[k] || '';
 const codigoCot = c => AJ('codigo_prefijo') + c.numero;
 const nCot = c => `${c.numero} rev_${c.rev}`;
-const estCot = e => ({borrador: '<span class="chip">Borrador</span>', enviada: '<span class="chip c-blue">Enviada</span>', adjudicada: '<span class="chip c-green">Adjudicada</span>', perdida: '<span class="chip c-red">Perdida</span>', anulada: '<span class="chip">Anulada</span>'}[e] || esc(e));
+const estCot = e => ({borrador: '<span class="chip">Borrador</span>', enviada: '<span class="chip c-blue">Enviada</span>', adjudicada: '<span class="chip c-green">Adjudicada</span>', perdida: '<span class="chip c-red">No adjudicada</span>', anulada: '<span class="chip">Anulada</span>'}[e] || esc(e));
 const FMES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const fLarga = s => s ? `${+s.slice(8, 10)} de ${FMES[+s.slice(5, 7) - 1]} de ${s.slice(0, 4)}` : '';
 function totCot(c) {
@@ -1217,7 +1217,7 @@ function vCotizaciones() {
     <div class="kpi o"><div class="l">Tasa de adjudicación</div><div class="v">${tasa == null ? '—' : nf(tasa * 100) + '%'}</div></div>
   </div>
   <div class="row" style="margin-bottom:12px">
-    <select id="fC" style="width:auto"><option value="abiertas">Borradores y enviadas</option><option value="enviada">Enviadas (esperando respuesta)</option><option value="adjudicada">Adjudicadas</option><option value="perdida">Perdidas</option><option value="todas">Todas</option></select>
+    <select id="fC" style="width:auto"><option value="abiertas">Borradores y enviadas</option><option value="enviada">Enviadas (esperando respuesta)</option><option value="adjudicada">Adjudicadas</option><option value="perdida">No adjudicadas</option><option value="todas">Todas</option></select>
     <span class="sp"></span><button class="pri" id="nC">+ Nueva cotización</button>
   </div>
   <div class="card tw"><table><thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Referencia</th><th class="n">Neto</th><th class="n hide-m" title="Con equipos propios: margen directo (venta menos lo que realmente se paga)">Utilidad / margen</th><th>Estado</th></tr></thead><tbody>
@@ -1282,7 +1282,7 @@ function vCot(id) {
       <div><label>N°</label><input id="cN" inputmode="numeric" value="${c.numero}"></div>
       <div><label>Revisión</label><input id="cR" inputmode="numeric" value="${c.rev}"></div>
       <div><label>Fecha</label><input type="date" id="cF" value="${c.fecha || ''}"></div>
-      <div><label>Estado</label><select id="cE">${[['borrador', 'Borrador'], ['enviada', 'Enviada'], ['adjudicada', 'Adjudicada'], ['perdida', 'Perdida'], ['anulada', 'Anulada']].map(([k, l]) => `<option value="${k}" ${c.estado === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label>Estado</label><select id="cE">${[['borrador', 'Borrador'], ['enviada', 'Enviada'], ['adjudicada', 'Adjudicada'], ['perdida', 'No adjudicada'], ['anulada', 'Anulada']].map(([k, l]) => `<option value="${k}" ${c.estado === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label>Mandante</label><select id="cM">${opts(D.mandantes.slice().sort((x, y) => x.nombre.localeCompare(y.nombre)), c.mandante_id, m => m.nombre, '— Elegir —')}</select></div>
       <div><label>Validez (días)</label><input id="cV" inputmode="numeric" value="${c.validez_dias ?? ''}"></div>
     </div>
@@ -1318,7 +1318,7 @@ function vCot(id) {
   </div>`;
   renderItems(); bindCompartidos();
   const bind = (id, k, f) => { $(id).oninput = $(id).onchange = () => { c[k] = f ? f($(id).value) : $(id).value; }; };
-  bind('cN', 'numero', v => num(v)); bind('cR', 'rev', v => num(v) || 0); bind('cF', 'fecha'); bind('cE', 'estado'); $('cE').addEventListener('change', () => { if (c.estado !== 'perdida' || /Perdida:/i.test(c.notas || '')) return; const m = prompt('¿Por qué se perdió? (precio, plazo, otro proveedor, se canceló…)\nQueda en las notas internas y sirve para que la app aprenda qué precios funcionan.'); if (m) { c.notas = ((c.notas || '') + (c.notas ? ' · ' : '') + 'Perdida: ' + m.trim()).trim(); $('tIn').value = c.notas; } }); bind('cRef', 'referencia'); bind('tNo', 'nota'); bind('tIn', 'notas'); bind('cFa', 'faena'); bind('cCo', 'atencion'); bind('cCc', 'atencion_cargo');
+  bind('cN', 'numero', v => num(v)); bind('cR', 'rev', v => num(v) || 0); bind('cF', 'fecha'); bind('cE', 'estado'); $('cE').addEventListener('change', () => { if (c.estado !== 'perdida' || /Perdida:/i.test(c.notas || '')) return; const m = prompt('¿Por qué no se adjudicó? (precio, plazo, otro proveedor, se canceló…)\nQueda en las notas internas y sirve para que la app aprenda qué precios funcionan.'); if (m) { c.notas = ((c.notas || '') + (c.notas ? ' · ' : '') + 'Perdida: ' + m.trim()).trim(); $('tIn').value = c.notas; } }); bind('cRef', 'referencia'); bind('tNo', 'nota'); bind('tIn', 'notas'); bind('cFa', 'faena'); bind('cCo', 'atencion'); bind('cCc', 'atencion_cargo');
   $('cV').oninput = () => { const v = num($('cV').value); c.validez_dias = v; if (v && /Validez de la oferta: \d+ días/.test(c.nota || '')) { c.nota = c.nota.replace(/Validez de la oferta: \d+ días/, `Validez de la oferta: ${v} días`); $('tNo').value = c.nota; } };
   $('cM').onchange = () => { c.mandante_id = $('cM').value || null; const m = byId('mandantes', c.mandante_id); c.cliente = m ? m.nombre : null;
     const u = ultimosDatosMandante(c.mandante_id, c.id); [['cFa', 'faena'], ['cCo', 'atencion'], ['cCc', 'atencion_cargo']].forEach(([id, k]) => { if (!c[k] && u[k]) { c[k] = u[k]; $(id).value = u[k]; } }); };
@@ -2666,7 +2666,7 @@ function vGestion() {
     <div class="tw" style="max-height:68vh;overflow:auto"><table class="lic-tb"><thead><tr><th style="width:12%">Mandante</th><th style="width:24%">Servicio / proyecto</th><th style="width:14%">Responsable</th><th style="width:11%">Estado</th><th style="width:17%">Próximo hito</th><th style="width:11%">Fechas</th><th class="n" style="width:11%">Monto</th></tr></thead><tbody>
     ${lista.map(l => `<tr data-lic="${l.id}" style="cursor:pointer"><td style="max-width:140px">${esc(l.mandante || '')}${l.codigo ? `<div class="small muted">N° ${esc(l.codigo)}</div>` : ''}</td><td style="min-width:180px;max-width:280px" title="${esc(l.proyecto || '')}">${esc((l.proyecto || '').slice(0, 55))}${(l.proyecto || '').length > 55 ? '…' : ''}${regLic(l) !== 'licitacion' ? ` <span class="chip">${esc((REGS.find(r => r[0] === regLic(l)) || [0, ''])[1])}</span>` : ''}</td>${respCel(l)}<td>${estLic(l.estado)}</td><td class="small">${chipAl(alertaLic(l, hoy)) || '<span class="muted">—</span>'}</td><td class="small">${l.fecha_envio ? 'Envío ' + fd(l.fecha_envio) : l.fecha_oferta_nueva || l.fecha_limite_oferta ? 'Oferta ' + fd(l.fecha_oferta_nueva || l.fecha_limite_oferta) + (((l.fecha_oferta_nueva ? l.hora_oferta_nueva : l.hora_limite_oferta) || '') ? ' ' + String(l.fecha_oferta_nueva ? l.hora_oferta_nueva : l.hora_limite_oferta).slice(0, 5) + ' h' : '') : '—'}${l.fecha_adjudicacion ? '<br>Adj. ' + fd(l.fecha_adjudicacion) : ''}</td><td class="n" style="white-space:nowrap">${l.estado === 'adjudicada' ? `<b>${clp(montoAdj(l))}</b><div class="small muted">adjudicado</div>` : +l.monto_oferta ? `${clp(l.monto_oferta)}<div class="small muted">oferta</div>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Sin procesos con este filtro.</td></tr>'}
     </tbody></table></div>
-    <div class="small muted" style="margin-top:6px">Las cotizaciones de la app se registran aquí solas al marcarlas Enviada, Adjudicada o Perdida. Las licitaciones se agregan con "＋ Nueva". El mes de venta es el de la <b>fecha de adjudicación</b>. Esta información (sin costos) la ve don Nelson en su panel.</div>
+    <div class="small muted" style="margin-top:6px">Las cotizaciones de la app se registran aquí solas al marcarlas Enviada, Adjudicada o No adjudicada. Las licitaciones se agregan con "＋ Nueva". El mes de venta es el de la <b>fecha de adjudicación</b>. Esta información (sin costos) la ve don Nelson en su panel.</div>
   <details class="card" id="gResD" ${GF.resOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:600">📈 Resumen comercial (vendido, ofertas enviadas, tasa de adjudicación, mes a mes) <span class="small muted" style="font-weight:400">— pinche para ver u ocultar</span></summary>
   ${(() => {   // resumen por línea de negocio (siempre todas las líneas, con los demás filtros)
     const G0 = GF.tipo; GF.tipo = ''; const L0 = filtroLic(D.licitaciones); GF.tipo = G0;
