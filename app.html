@@ -287,7 +287,8 @@ const uVer = a => a.modalidad === 'mes' ? 'días' : unidadMod(a.modalidad);
 
 /* ---------------- Cálculos por arriendo ---------------- */
 function calc(a) {
-  const hor = D.horometros.filter(h => h.arriendo_id === a.id);
+  const hor = D.horometros.filter(h => h.arriendo_id === a.id).sort((x, y) => (x.fecha || '').localeCompare(y.fecha || '') || ((+x.h_ini || 0) - (+y.h_ini || 0)) || String(x.n_report || '').localeCompare(String(y.n_report || ''), undefined, {numeric: true}));
+  const nDias = L => new Set(L.map(h => h.fecha)).size;   // dos talonarios el mismo día = un solo día
   const edps = D.edps.filter(e => e.arriendo_id === a.id).sort((x, y) => x.n - y.n);
   const pers = D.periodos.filter(p => p.arriendo_id === a.id).sort((x, y) => x.n - y.n);
   const base = +a.base_cobro || (a.modalidad === 'hora' ? P('base_ep_horas', 180) : 30);
@@ -315,7 +316,7 @@ function calc(a) {
     });
     pend = arrastre + hor.filter(h => !prev || h.fecha > prev).reduce((t, h) => t + hrs(h), 0);
     if (a.descuenta_fallas) {   // mínimo proporcional: se descuenta base/30 por cada día de falla Terracop o taller del período en curso
-      diasFalla = hor.filter(h => ['falla_terracop', 'taller'].includes(h.estado) && (!prev || h.fecha > prev)).length;
+      diasFalla = nDias(hor.filter(h => ['falla_terracop', 'taller'].includes(h.estado) && (!prev || h.fecha > prev)));
       baseEf = Math.max(0, Math.round((base - base / 30 * diasFalla) * 10) / 10);
     }
   } else if (a.modalidad === 'global') {
@@ -325,11 +326,11 @@ function calc(a) {
     if (hor.length) { const u = hor[hor.length - 1]; ultimo = u.fecha; ultimoFin = u.h_fin; }
     const cobra = hor.filter(h => !NOCOBRA.includes(h.estado));
     if (a.conteo_dias === 'reportados') {                     // se cobran los días con reporte (sin fallas Terracop ni taller)
-      avance = cobra.length / k; pend = cobra.filter(h => !corte || h.fecha > corte).length / k;
+      avance = nDias(cobra) / k; pend = nDias(cobra.filter(h => !corte || h.fecha > corte)) / k;
     } else {                                                  // días corridos, descontando fallas Terracop y taller
-      if (a.fecha_inicio && fin >= a.fecha_inicio) avance = (days(a.fecha_inicio, fin) + 1 - hor.filter(h => NOCOBRA.includes(h.estado) && h.fecha <= fin).length) / k;
+      if (a.fecha_inicio && fin >= a.fecha_inicio) avance = (days(a.fecha_inicio, fin) + 1 - nDias(hor.filter(h => NOCOBRA.includes(h.estado) && h.fecha <= fin))) / k;
       const ini = corte ? addDays(corte, 1) : a.fecha_inicio;
-      pend = ini && fin >= ini ? (days(ini, fin) + 1 - hor.filter(h => NOCOBRA.includes(h.estado) && h.fecha >= ini && h.fecha <= fin).length) / k : 0;
+      pend = ini && fin >= ini ? (days(ini, fin) + 1 - nDias(hor.filter(h => NOCOBRA.includes(h.estado) && h.fecha >= ini && h.fecha <= fin))) / k : 0;
     }
   }
   const horasReg = hor.reduce((t, h) => { const d = (+h.h_fin || 0) - (+h.h_ini || 0); return t + (h.h_fin != null && h.h_ini != null && d > 0 ? d : 0); }, 0);
@@ -647,7 +648,7 @@ function vArriendo(id) {
   } else if (tabA === 'horo') {
     if (a.modalidad === 'global') { T.innerHTML = '<div class="card">Este servicio es a suma global: no lleva horómetro ni conteo de días.</div>'; return; }
     const esHora = a.modalidad === 'hora', last = c.hor[c.hor.length - 1], lastH = c.hor.slice().reverse().find(h => h.h_fin != null);
-    const noCob = c.hor.filter(h => ['falla_terracop', 'taller'].includes(h.estado)).length;
+    const noCob = new Set(c.hor.filter(h => ['falla_terracop', 'taller'].includes(h.estado)).map(h => h.fecha)).size;
     let verH, accH; try { verH = localStorage.getItem('horo_' + a.id); accH = localStorage.getItem('acch_' + a.id); } catch (e) {}
     const accesorio = /martillo|accesorio|ripper|balde|placa compactadora|chancador/i.test(a.descripcion || '');
     const sinHoro = !esHora && (verH ? verH === '0' : (accesorio || !c.hor.some(h => h.h_ini != null)));
@@ -702,7 +703,9 @@ function vArriendo(id) {
     $('hDf').onchange = () => { if (!D.hasFallas) return alert('Para usar esta opción ejecute primero sql/07_estado_dia.sql en Supabase.'); guardar(() => upd('arriendos', a.id, {descuenta_fallas: val('hDf') === '1'}), 'Criterio actualizado'); };
     $('hOk').onclick = () => {
       const o = leerHoro(a, esHora, 'h'); if (!o) return;
-      if (c.hor.some(h => h.fecha === o.fecha)) return alert('Ya hay un registro para esa fecha. Use ✎ para corregirlo.');
+      const mismo = c.hor.filter(h => h.fecha === o.fecha);
+      if (mismo.some(h => (h.n_report || '') === (o.n_report || '') && +h.h_ini === +o.h_ini && +h.h_fin === +o.h_fin)) return alert('Ese registro ya está guardado (misma fecha, N° report y horómetros).');
+      if (mismo.length && !confirm(`Ya hay ${mismo.length} registro(s) el ${fd(o.fecha)} (N° report ${mismo.map(h => h.n_report || 's/n').join(', ')}).\n\n¿Agregar este como un segundo report del mismo día? Las horas de ambos se suman.`)) return;
       guardar(() => ins('horometros', o), esHora ? 'Horómetro guardado' : 'Reporte guardado');
     };
     T.querySelectorAll('[data-dh]').forEach(b => b.onclick = () => { if (confirm('¿Borrar este registro?')) guardar(() => del('horometros', b.dataset.dh), 'Registro borrado'); });
@@ -778,7 +781,7 @@ function editHoro(a, h) {
     <div class="mf"><button id="ehCan">Cancelar</button><button class="pri" id="ehOk">Guardar</button></div>`);
   $('ehCan').onclick = closeModal;
   $('ehOk').onclick = () => { const o = leerHoro(a, esHora, 'eh'); if (!o) return;
-    if (o.fecha !== h.fecha && D.horometros.some(x => x.arriendo_id === a.id && x.fecha === o.fecha)) return alert('Ya hay otro registro con esa fecha.');
+    if (o.fecha !== h.fecha && D.horometros.some(x => x.arriendo_id === a.id && x.fecha === o.fecha) && !confirm('Ya hay otro registro con esa fecha. ¿Dejar los dos (dos reports el mismo día)?')) return;
     delete o.arriendo_id; guardar(() => upd('horometros', h.id, o), 'Registro corregido'); };
 }
 function exportHoro(a, c) {
