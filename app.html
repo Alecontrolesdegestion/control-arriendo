@@ -301,7 +301,7 @@ function calc(a) {
   const cortes = [];                         // detalle de cada corte de EDP cerrado
   const hrs = h => { const d = (+h.h_fin || 0) - (+h.h_ini || 0); return h.h_fin != null && h.h_ini != null && d > 0 ? d : 0; };
   const NOCOBRA = a.descuenta_fallas ? ['falla_terracop', 'taller'] : [];
-  let baseEf = base, diasFalla = 0;
+  let baseEf = base, diasFalla = 0, diasPer = 0, estimado = false;
   if (a.modalidad === 'hora') {
     hor.forEach(h => { avance += hrs(h); });
     if (hor.length) { const u = hor[hor.length - 1]; ultimo = u.fecha; ultimoFin = u.h_fin; }
@@ -318,6 +318,14 @@ function calc(a) {
     if (a.descuenta_fallas) {   // mínimo proporcional: se descuenta base/30 por cada día de falla Terracop o taller del período en curso
       diasFalla = nDias(hor.filter(h => ['falla_terracop', 'taller'].includes(h.estado) && (!prev || h.fecha > prev)));
       baseEf = Math.max(0, Math.round((base - base / 30 * diasFalla) * 10) / 10);
+    }
+    if (a.conteo_dias === 'calendario') {   // sin reports (operador del cliente): el plazo corre por días y avanza el mínimo garantizado; si llegan reports con más horas, mandan las reales
+      const fin = a.fecha_fin && a.fecha_fin < hoy ? a.fecha_fin : hoy, ini = prev ? addDays(prev, 1) : a.fecha_inicio;
+      diasPer = ini && fin >= ini ? days(ini, fin) + 1 : 0;
+      const est = Math.round(Math.min(baseEf, baseEf * diasPer / 30) * 10) / 10;
+      estimado = pend < est; pend = Math.max(pend, est);
+      const dTot = a.fecha_inicio && fin >= a.fecha_inicio ? days(a.fecha_inicio, fin) + 1 : 0;
+      avance = Math.max(avance, Math.round(base * dTot / 30 * 10) / 10);
     }
   } else if (a.modalidad === 'global') {
     avance = enEdp; pend = 0;
@@ -342,10 +350,11 @@ function calc(a) {
   const desmovCobrada = edps.some(e => (+e.monto_desmov || 0) > 0);
   const movCobrada = edps.some(e => (+e.monto_mov || 0) > 0);
   const diasFin = a.fecha_fin ? days(hoy, a.fecha_fin) : null;
-  return {baseEf, diasFalla, cortes, arrastre, horasReg, edpAbierto, hor, edps, pers, base, avance, enEdp, pend, enviado, vendidoOC, vendidoPal, movTot, desmovCobrada, movCobrada, diasFin, ultimo, ultimoFin, monto};
+  return {diasPer, estimado, baseEf, diasFalla, cortes, arrastre, horasReg, edpAbierto, hor, edps, pers, base, avance, enEdp, pend, enviado, vendidoOC, vendidoPal, movTot, desmovCobrada, movCobrada, diasFin, ultimo, ultimoFin, monto};
 }
 
 /* ---------------- Alertas ---------------- */
+const diaTxt = c => c.diasPer > 30 ? `30 de 30 días cumplidos, +${c.diasPer - 30} sin EDP` : `día ${c.diasPer} de 30`;
 function alertas() {
   const L = [], hoy = todayISO();
   const uH = P('umbral_horas', 0.85), uD = P('umbral_dias', 5), dHes = P('dias_hes', 10), dOc = P('dias_sin_oc', 7);
@@ -359,7 +368,8 @@ function alertas() {
       if (contr > 0 && c.avance > contr + 0.05) L.push({lv: 'red', ic: '📈', t: `<b>${nom}</b> (${m}): lleva ${nf(c.avance, 1)} h y lo contratado son ${nf(contr)} h: <b>${nf(c.avance - contr, 1)} h sobre lo contratado</b>. Cobrarlas como adicionales y pedir prórroga u OC por la diferencia. ${link}`});
       if (c.pend >= c.baseEf) L.push({lv: 'red', ic: '🔴', t: `<b>${nom}</b> (${m}): cumplió ${nf(c.pend)} de ${nf(c.baseEf)} h${c.diasFalla ? ` (mínimo ajustado por ${c.diasFalla} día(s) de falla)` : ''}. ${c.edpAbierto ? `<b>Cerrar EDP N° ${c.edpAbierto.n}</b>` : '<b>Confeccionar EDP</b>'} y confirmar con el mandante si prorroga o termina. ${link}`});
       else if (c.pend >= c.baseEf * uH) L.push({lv: 'amber', ic: '🟡', t: `<b>${nom}</b> (${m}): va en ${nf(c.pend)} de ${nf(c.baseEf)} h. <b>Avisar al mandante</b>: ¿prórroga o término? ${link}`});
-      if (c.ultimo && days(c.ultimo, hoy) > 2) L.push({lv: 'blue', ic: '📋', t: `<b>${nom}</b>: último horómetro registrado el ${fd(c.ultimo)}. ${link}`});
+      if (a.conteo_dias === 'calendario') { if (!c.ultimo || days(c.ultimo, hoy) > 7) L.push({lv: 'blue', ic: '📋', t: `<b>${nom}</b>: ${c.ultimo ? 'último report recibido el ' + fd(c.ultimo) : 'aún sin reports'}. El plazo corre igual por días (${diaTxt(c)}); pida los reports al mandante para registrar las horas reales. ${link}`}); }
+      else if (c.ultimo && days(c.ultimo, hoy) > 2) L.push({lv: 'blue', ic: '📋', t: `<b>${nom}</b>: último horómetro registrado el ${fd(c.ultimo)}. ${link}`});
     }
     if (activo && a.modalidad !== 'hora' && a.conteo_dias === 'reportados' && c.ultimo && days(c.ultimo, hoy) > 2) L.push({lv: 'blue', ic: '📋', t: `<b>${nom}</b>: último reporte diario registrado el ${fd(c.ultimo)}. ${link}`});
     if (activo && c.diasFin != null && a.modalidad !== 'hora') {   // por hora: el término lo marcan las horas, no la fecha
@@ -541,7 +551,7 @@ function formArriendo(a) {
     <div><label>Vigente hasta (OC / período)</label><input id="fFf" type="date" value="${a.fecha_fin || ''}"></div>
     <div><label>Estado</label><select id="fEs">${[['cotizado', 'Cotizado'], ['palabra', 'Adjudicado de palabra (sin OC)'], ['con_oc', 'Con OC / SolPed'], ['terminado', 'Terminado'], ['cerrado', 'Cerrado']].map(([k, l]) => `<option value="${k}" ${a.estado === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     ${nuevo ? `<div><label>N° OC / SolPed (si ya llegó)</label><input id="fOc"></div>` : ''}
-    <div><label>Conteo de días (solo cobro por día o mes)</label><select id="fCd"><option value="corridos" ${a.conteo_dias !== 'reportados' ? 'selected' : ''}>Días corridos</option><option value="reportados" ${a.conteo_dias === 'reportados' ? 'selected' : ''}>Días con reporte</option></select></div>
+    <div><label>Conteo de días / avance del plazo</label><select id="fCd"><option value="corridos" ${!['reportados', 'calendario'].includes(a.conteo_dias) ? 'selected' : ''}>Días corridos</option><option value="reportados" ${a.conteo_dias === 'reportados' ? 'selected' : ''}>Días con reporte</option><option value="calendario" ${a.conteo_dias === 'calendario' ? 'selected' : ''}>Cobro por hora sin reports: plazo por días</option></select></div>
     <div><label>Días con falla del equipo o en taller</label><select id="fDf"><option value="0" ${!a.descuenta_fallas ? 'selected' : ''}>Se cobra igual el mínimo (180 h / 30 días)</option><option value="1" ${a.descuenta_fallas ? 'selected' : ''}>Se descuentan proporcional</option></select></div>
     ${D.hasArea ? `<div><label>Área del mandante (para el mapa)</label><input id="fAr" list="fArL" value="${esc(a.area || '')}" placeholder="Ej. Construcción, Medio Ambiente"><datalist id="fArL">${[...new Set(D.arriendos.map(x => x.area).filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>` : ''}
     <div><label>¿Requiere HES?</label><select id="fHe"><option value="1" ${a.requiere_hes ? 'selected' : ''}>Sí (minera / empresa)</option><option value="0" ${!a.requiere_hes ? 'selected' : ''}>No (particular: aprobación)</option></select></div>
@@ -644,7 +654,7 @@ function vArriendo(id) {
       <div class="kpi o"><div class="l">Sin OC</div><div class="v">${clp(c.vendidoPal)}</div></div></div>
       ${a.modalidad !== 'global' ? `<div class="card"><b>Avance del período actual</b><div class="bar"><i class="${pct >= 100 ? 'x' : pct >= P('umbral_horas', 0.85) * 100 ? 'w' : ''}" style="width:${pct}%"></i></div>
       <div class="small">${verU(a, c.pend, 1)} de ${verU(a, c.base)} ${uVer(a)}${c.pend >= c.base ? ' · <b>corresponde EDP</b>' : ` · faltan ${verU(a, c.base - c.pend, 1)}`}</div>
-      ${c.ultimo ? `<div class="small muted">Último reporte: ${fd(c.ultimo)}${c.ultimoFin != null ? ' · horómetro ' + nf(c.ultimoFin, 1) : ''}${a.modalidad !== 'hora' && c.horasReg ? ' · ' + nf(c.horasReg, 1) + ' h registradas' : ''}</div>` : ''}${a.modalidad !== 'hora' ? `<div class="small muted">Conteo: ${a.conteo_dias === 'reportados' ? 'días con reporte' : 'días corridos'}</div>` : ''}</div>` : ''}`;
+      ${c.ultimo ? `<div class="small muted">Último reporte: ${fd(c.ultimo)}${c.ultimoFin != null ? ' · horómetro ' + nf(c.ultimoFin, 1) : ''}${a.modalidad !== 'hora' && c.horasReg ? ' · ' + nf(c.horasReg, 1) + ' h registradas' : ''}</div>` : ''}${a.modalidad !== 'hora' ? `<div class="small muted">Conteo: ${a.conteo_dias === 'reportados' ? 'días con reporte' : 'días corridos'}</div>` : a.conteo_dias === 'calendario' ? `<div class="small" style="color:var(--navy)">📅 Sin reports: el plazo corre por días · <b>${diaTxt(c)}</b>${c.estimado ? ` · se muestra el mínimo garantizado (${nf(c.base)} h × ${c.diasPer}/30)` : ' · las horas reales registradas ya superan el mínimo'}</div>` : ''}</div>` : ''}`;
   } else if (tabA === 'horo') {
     if (a.modalidad === 'global') { T.innerHTML = '<div class="card">Este servicio es a suma global: no lleva horómetro ni conteo de días.</div>'; return; }
     const esHora = a.modalidad === 'hora', last = c.hor[c.hor.length - 1], lastH = c.hor.slice().reverse().find(h => h.h_fin != null);
@@ -677,7 +687,9 @@ function vArriendo(id) {
       return;
     }
     T.classList.toggle('nohoro', sinHoro);
-    T.innerHTML = `${esHora ? '' : `<div class="small" style="margin:0 0 8px">${sinHoro ? `🔧 Este equipo se controla <b>solo por días</b> (sin horómetro${accesorio ? ', es un accesorio' : ''}). <a href="#" id="hTog">Mostrar horómetro</a>` : `<a href="#" id="hTog">Este equipo no usa horómetro: ocultarlo</a>`}</div>`}${esHora ? '' : `<div class="card"><div class="row"><h2 style="margin:0">¿Cómo se cuentan los días?</h2><span class="sp"></span>
+    T.innerHTML = `${esHora ? `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><h2 style="margin:0">¿Cómo avanza el plazo?</h2><span class="sp"></span>
+        <select id="hCal" style="width:auto"><option value="" ${a.conteo_dias !== 'calendario' ? 'selected' : ''}>Por horómetro (con los reports)</option><option value="calendario" ${a.conteo_dias === 'calendario' ? 'selected' : ''}>Sin reports: el plazo corre por días</option></select></div>
+        <div class="small muted" style="margin-top:6px">${a.conteo_dias === 'calendario' ? `📅 El período avanza solo por días corridos (hoy: <b>${diaTxt(c)}</b>) y suma el mínimo garantizado: ${nf(c.base)} h ÷ 30 por día. Al día 30 la app pide el EDP por las ${nf(c.base)} h mínimas. Si después llegan reports (por ejemplo, semanales) regístrelos abajo: si las horas reales superan el mínimo, se cobran las reales.` : 'El avance se calcula con las horas de los reports registrados abajo. Use "Sin reports" cuando el equipo va sin operador de Terracop y el mandante no envía reports diarios.'}</div></div>` : `<div class="small" style="margin:0 0 8px">${sinHoro ? `🔧 Este equipo se controla <b>solo por días</b> (sin horómetro${accesorio ? ', es un accesorio' : ''}). <a href="#" id="hTog">Mostrar horómetro</a>` : `<a href="#" id="hTog">Este equipo no usa horómetro: ocultarlo</a>`}</div>`}${esHora ? '' : `<div class="card"><div class="row"><h2 style="margin:0">¿Cómo se cuentan los días?</h2><span class="sp"></span>
         <select id="hCnt" style="width:auto"><option value="corridos" ${a.conteo_dias !== 'reportados' ? 'selected' : ''}>Días corridos (calendario, desde el inicio)</option><option value="reportados" ${a.conteo_dias === 'reportados' ? 'selected' : ''}>Días con reporte (solo los días registrados abajo)</option></select></div>
         <div class="small muted" style="margin-top:6px">${a.conteo_dias === 'reportados' ? `Se cobran los días registrados abajo.` : `Se cuentan solos desde el ${fd(a.fecha_inicio)}.`} Días cobrables: <b>${verU(a, c.avance)}</b>${noCob && a.descuenta_fallas ? ` (se descuentan ${noCob} día(s) de falla Terracop o taller)` : ''}.${c.horasReg ? ` Horas registradas en horómetro: <b>${nf(c.horasReg, 1)} h</b>.` : ''}</div></div>`}
       <div class="card row" style="gap:10px"><b class="small">Días con falla del equipo o en taller:</b><select id="hDf" style="width:auto"><option value="0" ${!a.descuenta_fallas ? 'selected' : ''}>Se cobra igual el mínimo (${esHora ? nf(c.base) + ' h' : '30 días'})</option><option value="1" ${a.descuenta_fallas ? 'selected' : ''}>Se descuentan proporcional</option></select>
@@ -705,6 +717,7 @@ function vArriendo(id) {
       $('hMsg').textContent = m.join(' · ') + (m.some(t => t.startsWith('⚠ s') || t.startsWith('⚠ n')) ? ': se guarda igual' : ''); };
     $('hI').oninput = chk; $('hX').oninput = chk; $('hF').oninput = $('hF').onchange = chk;
     if ($('hTog')) $('hTog').onclick = e => { e.preventDefault(); const oculto = T.classList.toggle('nohoro'); try { localStorage.setItem('horo_' + a.id, oculto ? '0' : '1'); } catch (er) {} $('hTog').textContent = oculto ? 'Mostrar horómetro' : 'Este equipo no usa horómetro: ocultarlo'; };
+    if ($('hCal')) $('hCal').onchange = () => guardar(() => upd('arriendos', a.id, {conteo_dias: val('hCal') || 'corridos'}), val('hCal') ? 'El plazo ahora corre por días' : 'El plazo vuelve a avanzar por horómetro');
     if ($('hCnt')) $('hCnt').onchange = () => { if (!D.hasConteo) return alert('Para usar esta opción ejecute primero sql/05_conteo_dias.sql en Supabase.'); guardar(() => upd('arriendos', a.id, {conteo_dias: val('hCnt')}), 'Conteo de días actualizado'); };
     $('hExp').onclick = () => exportHoro(a, c);
     $('hDf').onchange = () => { if (!D.hasFallas) return alert('Para usar esta opción ejecute primero sql/07_estado_dia.sql en Supabase.'); guardar(() => upd('arriendos', a.id, {descuenta_fallas: val('hDf') === '1'}), 'Criterio actualizado'); };
