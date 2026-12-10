@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mis empresas · Control de Gestión</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' role='img' aria-label='Control de Gestión'>  <rect width='64' height='64' rx='15' fill='%23163a63'/>  <path d='M10 15 L20 23 L13 25 Z' fill='%234f8fd6'/>  <path d='M54 15 L44 23 L51 25 Z' fill='%234f8fd6'/>  <circle cx='22' cy='33' r='12' fill='%23f2b632'/>  <circle cx='42' cy='33' r='12' fill='%23f2b632'/>  <circle cx='22' cy='33' r='8.2' fill='%23fff'/>  <circle cx='42' cy='33' r='8.2' fill='%23fff'/>  <circle cx='23.2' cy='33.6' r='4.6' fill='%230f1b2b'/>  <circle cx='43.2' cy='33.6' r='4.6' fill='%230f1b2b'/>  <circle cx='24.8' cy='31.8' r='1.5' fill='%23fff'/>  <circle cx='44.8' cy='31.8' r='1.5' fill='%23fff'/>  <path d='M32 41 L28.6 46 L32 52 L35.4 46 Z' fill='%23f2b632'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -13,6 +14,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,"Segoe 
 [hidden]{display:none!important}
 header{height:60px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 20px;position:sticky;top:0;z-index:5}
 .brand{display:flex;align-items:center;gap:10px}
+.buho{width:34px;height:34px;display:block}
 .mark{width:32px;height:32px;border-radius:8px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
 .bname{font-weight:700;font-size:16px;letter-spacing:-.01em}
 .sp{flex:1}
@@ -48,7 +50,20 @@ h1{margin:4px 0 0;font-size:26px;font-weight:700;letter-spacing:-.02em}
 </head>
 <body>
 <header>
-  <div class="brand"><div class="mark">CG</div><div class="bname">Control de Gestión</div></div>
+  <div class="brand"><svg class="buho" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Control de Gestión">
+  <rect width="64" height="64" rx="15" fill="#163a63"/>
+  <path d="M10 15 L20 23 L13 25 Z" fill="#4f8fd6"/>
+  <path d="M54 15 L44 23 L51 25 Z" fill="#4f8fd6"/>
+  <circle cx="22" cy="33" r="12" fill="#f2b632"/>
+  <circle cx="42" cy="33" r="12" fill="#f2b632"/>
+  <circle cx="22" cy="33" r="8.2" fill="#fff"/>
+  <circle cx="42" cy="33" r="8.2" fill="#fff"/>
+  <circle cx="23.2" cy="33.6" r="4.6" fill="#0f1b2b"/>
+  <circle cx="43.2" cy="33.6" r="4.6" fill="#0f1b2b"/>
+  <circle cx="24.8" cy="31.8" r="1.5" fill="#fff"/>
+  <circle cx="44.8" cy="31.8" r="1.5" fill="#fff"/>
+  <path d="M32 41 L28.6 46 L32 52 L35.4 46 Z" fill="#f2b632"/>
+</svg><div class="bname">Control de Gestión</div></div>
   <div class="sp"></div>
   <div class="user"><div class="av">AO</div><div class="un"><b>Alejandro Osorio</b><small>Dueño del sistema</small></div><button id="logout" type="button">Salir</button></div>
 </header>

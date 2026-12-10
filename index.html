@@ -150,6 +150,7 @@
   .login[hidden]{display:none}
   .lbox{background:#fff;border-radius:14px;padding:28px 26px;width:min(380px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center}
   .lbox img{height:60px;margin-bottom:8px}
+  .lbox .buho{width:64px;height:64px;display:block;margin:0 auto 8px}
   .lbox h2{margin:4px 0 2px;color:var(--navy);font-size:18px}
   .lbox p{margin:0 0 16px;color:var(--muted);font-size:12.5px}
   .lbox input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
@@ -787,6 +788,8 @@ async function cargarPerfil() {   // nombre y cargo guardados en el usuario de S
     if (!r.ok) return; const u = await r.json(); SESSION.meta = u.user_metadata || null; saveSession(); $('who').textContent = perfilTxt(); $('who').title = SESSION.email; aplicarVista(); } catch (e) {}
 }
 function showLogin(msg) {
+  try { const own = localStorage.getItem('cg_owner') === '1', im = document.querySelector('.lbox img'), h = document.querySelector('.lbox h2');
+    if (own && im && !document.querySelector('.lbox .buho')) { im.insertAdjacentHTML('beforebegin', '<svg class="buho" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Control de Gestión">  <rect width="64" height="64" rx="15" fill="#163a63"/>  <path d="M10 15 L20 23 L13 25 Z" fill="#4f8fd6"/>  <path d="M54 15 L44 23 L51 25 Z" fill="#4f8fd6"/>  <circle cx="22" cy="33" r="12" fill="#f2b632"/>  <circle cx="42" cy="33" r="12" fill="#f2b632"/>  <circle cx="22" cy="33" r="8.2" fill="#fff"/>  <circle cx="42" cy="33" r="8.2" fill="#fff"/>  <circle cx="23.2" cy="33.6" r="4.6" fill="#0f1b2b"/>  <circle cx="43.2" cy="33.6" r="4.6" fill="#0f1b2b"/>  <circle cx="24.8" cy="31.8" r="1.5" fill="#fff"/>  <circle cx="44.8" cy="31.8" r="1.5" fill="#fff"/>  <path d="M32 41 L28.6 46 L32 52 L35.4 46 Z" fill="#f2b632"/></svg>'); im.hidden = true; h.textContent = 'Control de Gestión'; } } catch (e) {}
   $('login').hidden = false; $('lErr').textContent = msg || ''; $('dash').hidden = true; $('empty').hidden = true;
   setTimeout(() => $('lEmail').focus(), 50);
 }
@@ -1602,6 +1605,7 @@ async function startCloud() {
   $('login').hidden = true; $('msg').innerHTML = '<div class="msg info">Cargando datos…</div>';
   try {
     try { ADMIN = !!(await api('rpc/es_admin', {method: 'POST', body: '{}'})); } catch (e) { if (e.message === 'SESSION') throw e; ADMIN = false; }
+    try { ADMIN ? localStorage.setItem('cg_owner', '1') : localStorage.removeItem('cg_owner'); } catch (e) {}
     if (!ADMIN) { let tal = false; try { tal = (await api('rpc/es_taller', {method: 'POST', body: '{}'})) === true; } catch (e) { if (e.message === 'SESSION') throw e; }
       if (tal) { $('msg').innerHTML = '<div class="msg info">Su acceso es la pestaña <b>🔧 Taller</b> de la app. <a href="app.html#taller">Ir a Taller</a></div>'; $('logout').hidden = false; return; } }
     setCloudUI(); cargarPerfil();
