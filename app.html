@@ -176,6 +176,7 @@ nav#nav a:hover{background:#f2f5f9;transform:none}
 nav#nav a.on{background:var(--pale);color:var(--navy2);font-weight:600;box-shadow:none}
 nav#nav a .cnt{margin-left:auto;position:static;background:#d9480f;font-weight:700}
 nav#nav .sec{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6b7482;padding:14px 12px 5px}
+nav#nav a.mis-emp{color:#5b6574;font-size:13px;border:1px dashed #d5dbe4;margin-bottom:6px}
 nav#nav .nfoot{margin-top:auto;padding:14px 12px 0;font-size:11px;color:#8a93a0}
 body:has(#nav:not([hidden])) main{margin-left:var(--sbw)}
 main{max-width:none;padding:24px 28px 90px}
@@ -226,6 +227,7 @@ body.solo-taller main{margin-left:0!important}
   <button id="logout" class="sm hide-m" hidden>Salir</button>
 </div></header>
 <nav id="nav" hidden aria-label="Menú principal">
+    <a href="portal.html" class="mis-emp" title="Volver a Mis empresas (Control de Gestión)">🏠 Mis empresas</a>
     <a href="#inicio" data-v="inicio">🔔 Inicio<span class="cnt" id="ncnt" hidden></span></a>
     <div class="sec">Gerencia</div>
     <a href="#gestion" data-v="gestion">📊 Gestión</a>
@@ -3707,6 +3709,7 @@ async function start() {
         $('msg').innerHTML = ''; $('nav').hidden = false; if (location.hash !== '#taller') location.hash = 'taller'; else go(); return;
       }
       $('msg').innerHTML = '<div class="msg info">Esta sección es solo para el administrador. <a href="index.html">Ir al panel gerencial</a></div>'; return; }
+    try { if (!sessionStorage.getItem('cg_empresa') && (!location.hash || location.hash === '#inicio')) { location.replace('portal.html'); return; } sessionStorage.setItem('cg_empresa', 'terracop'); } catch (e) {}   // dueño: primero "Mis empresas"
     await loadAll();
     if (!D.parametros.length) { $('msg').innerHTML = '<div class="msg err">Faltan las tablas en Supabase. Ejecute los scripts sql/01_estructura.sql y sql/02_datos.sql.</div>'; return; }
     $('msg').innerHTML = ''; $('nav').hidden = false; go();
