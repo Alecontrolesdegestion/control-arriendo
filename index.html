@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Control de Arriendos y Servicios | Grupo Terracop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
     --navy:#12345e; --navy2:#1d4a80; --blue:#2b7fd4; --sky:#8fc5f2; --pale:#eaf4fd;
@@ -162,6 +163,43 @@
     header .actions,.filters,.noprint{display:none!important}
     body{background:#fff} .card,.kpi{break-inside:avoid}
   }
+/* ================= Diseño 2026-12 (solo apariencia: la lógica y los datos no cambian) ================= */
+:root{--navy:#163a63;--navy2:#1d5aa0;--blue:#1d5aa0;--line:#e3e7ee;--bg:#eef1f5;--sbw:236px}
+body{font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg)}
+header{position:sticky;top:0;z-index:40;border-bottom:1px solid var(--line);box-shadow:none}
+.hwrap{max-width:none;padding:10px 20px}
+.logo{height:40px}
+.htitle h1{font-size:16px;color:#1c2430;font-weight:600}
+button,.btn{border-color:#d5dbe4;color:#1c2430;border-radius:8px;font-weight:500}
+button:hover{background:#f2f5f9}
+.btn.primary{background:var(--navy2);border-color:var(--navy2);color:#fff}
+.card,.kpi{border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.kpi{border-top-width:3px}
+.kpi.main{background:var(--navy)}
+th{background:#f7f9fb;color:#3b4452;border-bottom:1px solid var(--line)}
+.mbox{border-radius:14px}.mhead{border-bottom:1px solid var(--line)}
+.sectit{border-bottom:1px solid var(--line)}
+/* menú de secciones del panel */
+#pnav{display:none}
+body.con-pnav #pnav{display:flex;flex-direction:column;gap:2px;position:fixed;left:0;bottom:0;top:var(--pnav-top,64px);width:var(--sbw);background:#fff;border-right:1px solid var(--line);padding:10px 10px 20px;overflow-y:auto;z-index:30}
+#pnav .sec{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6b7482;padding:12px 12px 5px}
+#pnav a{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;color:#3b4452;font-weight:500;font-size:14px;text-decoration:none;cursor:pointer}
+#pnav a:hover{background:#f2f5f9}
+#pnav a.on{background:#e8f0fa;color:var(--navy2);font-weight:600}
+body.con-pnav main{margin-left:var(--sbw);max-width:none}
+body.con-pnav main > *{max-width:1320px}
+section[id],#segFin{scroll-margin-top:calc(var(--pnav-top,64px) + 10px)}
+@media (max-width:900px){
+  body.con-pnav #pnav{position:sticky;top:var(--pnav-top,64px);bottom:auto;width:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px 10px;z-index:35}
+  #pnav .sec{display:none}
+  #pnav a{white-space:nowrap;padding:7px 10px;font-size:13px}
+  body.con-pnav main{margin-left:0}
+  .hwrap{padding:8px 12px;gap:10px}.logo{height:32px}
+  header{position:static}
+  body.con-pnav #pnav{top:0!important}
+  section[id],#segFin{scroll-margin-top:56px}
+}
+@media print{#pnav{display:none!important}body.con-pnav main{margin-left:0}header{position:static}}
 </style>
 </head>
 <body>
@@ -196,6 +234,7 @@
     </div>
   </div>
 </header>
+<nav id="pnav" class="noprint" aria-label="Secciones del panel"></nav>
 <main>
   <div id="msg"></div>
   <div id="empty" class="empty drop">
@@ -1726,6 +1765,35 @@ const drop = $('empty');
 document.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && !CLOUD) loadFile(f); });   // con datos en vivo no se cargan planillas por arrastre
 if (CLOUD) { $('empty').hidden = true; startCloud(); }
 else { try { const s = localStorage.getItem(KEY); if (s) render(JSON.parse(s, revive)); } catch (e) { /* first visit or storage blocked */ } }
+})();
+</script>
+<script>
+/* Menú de secciones del panel (solo apariencia: muestra las secciones que este usuario ya ve) */
+(() => {
+  const SECS = [['resumen', '📊', 'Resumen gerencial'], ['proy', '📈', 'Proyección del mes'], ['ubic', '📍', 'Ubicación de equipos'],
+    ['taller', '🔧', 'Taller y estado de equipos'], ['gestion', '💼', 'Gestión comercial'], ['segFin', '🧾', 'EDP, HES y facturas']];
+  const nav = document.getElementById('pnav'); let last = '';
+  const visible = el => el && !el.hidden && !el.closest('[hidden]') && el.innerHTML.trim() !== '' && el.offsetHeight > 0;
+  function build() {
+    try {
+      const hdr = document.querySelector('header'); if (hdr) document.documentElement.style.setProperty('--pnav-top', hdr.offsetHeight + 'px');
+      const items = SECS.filter(([id]) => visible(document.getElementById(id)));
+      const key = items.map(x => x[0]).join(',');
+      document.body.classList.toggle('con-pnav', items.length > 1);
+      if (key === last) return; last = key;
+      const app = document.getElementById('goApp');
+      nav.innerHTML = '<div class="sec">Panel</div>' + items.map(([id, ic, t]) => `<a data-s="${id}">${ic} ${t}</a>`).join('')
+        + (app && !app.hidden ? '<div class="sec">Gestión</div><a href="app.html">🛠️ Ir a la app de gestión</a>' : '');
+    } catch (e) {}
+  }
+  nav.addEventListener('click', e => { const a = e.target.closest('a[data-s]'); if (!a) return; e.preventDefault();
+    const el = document.getElementById(a.dataset.s); if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'}); });
+  const mark = () => { try { let cur = null; nav.querySelectorAll('a[data-s]').forEach(a => { const el = document.getElementById(a.dataset.s); if (el && el.getBoundingClientRect().top < 160) cur = a; });
+    nav.querySelectorAll('a[data-s]').forEach(a => a.classList.toggle('on', a === cur)); } catch (e) {} };
+  new MutationObserver(() => { clearTimeout(build.t); build.t = setTimeout(() => { build(); mark(); }, 150); })
+    .observe(document.querySelector('main'), {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
+  window.addEventListener('scroll', mark, {passive: true}); window.addEventListener('resize', build);
+  build();
 })();
 </script>
 </body>
