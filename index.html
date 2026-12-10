@@ -1605,7 +1605,7 @@ async function startCloud() {
   $('login').hidden = true; $('msg').innerHTML = '<div class="msg info">Cargando datos…</div>';
   try {
     try { ADMIN = !!(await api('rpc/es_admin', {method: 'POST', body: '{}'})); } catch (e) { if (e.message === 'SESSION') throw e; ADMIN = false; }
-    try { ADMIN ? localStorage.setItem('cg_owner', '1') : localStorage.removeItem('cg_owner'); } catch (e) {}
+    try { ADMIN && ['linkleya@gmail.com'].includes(String(SESSION.email || '').toLowerCase()) ? localStorage.setItem('cg_owner', '1') : localStorage.removeItem('cg_owner'); } catch (e) {}
     if (!ADMIN) { let tal = false; try { tal = (await api('rpc/es_taller', {method: 'POST', body: '{}'})) === true; } catch (e) { if (e.message === 'SESSION') throw e; }
       if (tal) { $('msg').innerHTML = '<div class="msg info">Su acceso es la pestaña <b>🔧 Taller</b> de la app. <a href="app.html#taller">Ir a Taller</a></div>'; $('logout').hidden = false; return; } }
     setCloudUI(); cargarPerfil();
@@ -1787,7 +1787,7 @@ else { try { const s = localStorage.getItem(KEY); if (s) render(JSON.parse(s, re
       if (key === last) return; last = key;
       const app = document.getElementById('goApp');
       nav.innerHTML = '<div class="sec">Panel</div>' + items.map(([id, ic, t]) => `<a data-s="${id}">${ic} ${t}</a>`).join('')
-        + (app && !app.hidden ? '<div class="sec">Gestión</div><a href="app.html">🛠️ Ir a la app de gestión</a><a href="portal.html">🏠 Mis empresas</a>' : '');
+        + (app && !app.hidden ? '<div class="sec">Gestión</div><a href="app.html">🛠️ Ir a la app de gestión</a>' + (localStorage.getItem('cg_owner') === '1' ? '<a href="portal.html">🏠 Mis empresas</a>' : '') : '');
     } catch (e) {}
   }
   nav.addEventListener('click', e => { const a = e.target.closest('a[data-s]'); if (!a) return; e.preventDefault();

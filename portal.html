@@ -124,7 +124,8 @@ $('logout').addEventListener('click', async () => { try { await fetch(`${SUPABAS
   try {
     if (!await ensure()) { location.replace('app.html'); return; }        // sin sesión: el ingreso está en la app
     let admin = false; try { admin = !!(await api('rpc/es_admin', {method: 'POST', body: '{}'})); } catch (e) {}
-    if (!admin) { location.replace('app.html'); return; }                  // solo el dueño ve esta pantalla
+    const DUENOS = ['linkleya@gmail.com'];
+    if (!admin || !DUENOS.includes(String(SESSION.email || '').toLowerCase())) { location.replace('app.html'); return; }   // solo el dueño ve esta pantalla
     const d = new Date().toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
     $('hoy').textContent = d.charAt(0).toUpperCase() + d.slice(1);
     $('msg').hidden = true; $('body').hidden = false;

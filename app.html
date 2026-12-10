@@ -3707,13 +3707,16 @@ let PAP_FIL = '';
 
 /* ---------------- Inicio de sesión ---------------- */
 function showLogin(msg) { try { document.body.classList.toggle('owner-login', localStorage.getItem('cg_owner') === '1'); } catch (e) {} $('login').hidden = false; $('nav').hidden = true; $('logout').hidden = true; $('view').innerHTML = ''; $('lErr').textContent = msg || ''; }
+const DUENOS = ['linkleya@gmail.com'];   // cuenta(s) del dueño del sistema (Control de Gestión)
+const esDueno = () => !!(SESSION && DUENOS.includes(String(SESSION.email || '').toLowerCase()));
 async function start() {
   if (!await ensureSession()) return showLogin();
   $('login').hidden = true; $('msg').innerHTML = '<div class="msg info">Cargando…</div>';
   try {
     let admin = false;
     try { admin = !!(await api('rpc/es_admin', {method: 'POST', body: '{}'})); } catch (e) { if (e.message === 'SESSION') throw e; }
-    try { admin ? localStorage.setItem('cg_owner', '1') : localStorage.removeItem('cg_owner'); } catch (e) {}   // logo búho en el ingreso solo para el dueño
+    try { admin && esDueno() ? localStorage.setItem('cg_owner', '1') : localStorage.removeItem('cg_owner'); } catch (e) {}
+    { const me = document.querySelector('#nav a.mis-emp'); if (me) me.hidden = !(admin && esDueno()); }   // logo búho en el ingreso solo para el dueño
     document.body.classList.remove('owner-login');
     $('who').textContent = SESSION.email;
     $('logout').hidden = false;
@@ -3727,7 +3730,7 @@ async function start() {
         $('msg').innerHTML = ''; $('nav').hidden = false; if (location.hash !== '#taller') location.hash = 'taller'; else go(); return;
       }
       $('msg').innerHTML = '<div class="msg info">Esta sección es solo para el administrador. <a href="index.html">Ir al panel gerencial</a></div>'; return; }
-    try { if (!sessionStorage.getItem('cg_empresa') && (!location.hash || location.hash === '#inicio')) { location.replace('portal.html'); return; } sessionStorage.setItem('cg_empresa', 'terracop'); } catch (e) {}   // dueño: primero "Mis empresas"
+    try { if (esDueno() && !sessionStorage.getItem('cg_empresa') && (!location.hash || location.hash === '#inicio')) { location.replace('portal.html'); return; } sessionStorage.setItem('cg_empresa', 'terracop'); } catch (e) {}   // dueño: primero "Mis empresas"
     await loadAll();
     if (!D.parametros.length) { $('msg').innerHTML = '<div class="msg err">Faltan las tablas en Supabase. Ejecute los scripts sql/01_estructura.sql y sql/02_datos.sql.</div>'; return; }
     $('msg').innerHTML = ''; $('nav').hidden = false; go();
