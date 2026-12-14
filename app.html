@@ -1012,7 +1012,7 @@ async function regProrroga(a, p) {
   if (D.sinLic || !p || licDePeriodo(p)) return;
   const f = byId('flota', a.flota_id) || {}, m = mandante(a) || {}, monto = Math.round((+p.cantidad || 0) * (+p.tarifa || 0));
   const r = await ins('licitaciones', {codigo: (a.cotizacion ? a.cotizacion.split(' ')[0] + '-' : '') + 'P' + p.n, mandante: m.nombre || null, proyecto: `Prórroga N°${p.n - 1} · ${a.descripcion}`, tipo_servicio: 'Arriendo de maquinaria', unidad: 'Terracop', responsable: 'Alejandro Osorio',
-    estado: 'adjudicada', fecha_envio: p.desde && p.desde < todayISO() ? p.desde : todayISO(), fecha_adjudicacion: p.desde && p.desde < todayISO() ? p.desde : todayISO(), monto_oferta: monto, monto_adjudicado: monto, monto_total: monto, es_arriendo: true, origen: 'app',
+    estado: 'adjudicada', fecha_envio: p.desde && p.desde < todayISO() ? p.desde : todayISO(), fecha_adjudicacion: p.desde && p.desde < todayISO() ? p.desde : todayISO(), monto_oferta: monto, monto_adjudicado: monto, monto_total: monto, es_arriendo: true, ...(D.hasLinea ? {linea: 'maquinaria'} : {}), origen: 'app',
     notas: `OC ${p.oc || ''} · ${f.patente || ''} [per:${p.id}]`});
   if (r) D.licitaciones.push(r);
 }
@@ -3236,7 +3236,7 @@ function revisarDatos() {
     .forEach(a => add('dup:' + a.map(l => l.id).sort().join(','), 'Posible oferta duplicada (mismo mandante y monto)', a.map(l => l.codigo || 's/código').join(', '), `${a[0].mandante || ''} · ${clp(totL(a[0]))} · ${a.map(l => (l.proyecto || '').slice(0, 35)).join(' | ')}`, {lic: a[0].id}));
   L.filter(l => l.estado === 'adjudicada' && (!l.fecha_adjudicacion || !totL(l))).forEach(l => add('adj:' + l.id, 'Adjudicada sin fecha o sin monto', l.codigo || 's/código', `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 50)}${!l.fecha_adjudicacion ? ' · SIN FECHA' : ''}${!totL(l) ? ' · SIN MONTO' : ''}`, {lic: l.id}));
   L.filter(l => l.monto_total != null && l.monto_adjudicado != null && +l.monto_total < +l.monto_adjudicado).forEach(l => add('tot:' + l.id, 'Total con prórrogas menor que el adjudicado', l.codigo || 's/código', `adjudicado ${clp(l.monto_adjudicado)} · total ${clp(l.monto_total)}`, {lic: l.id}));
-  if (D.hasLinea) L.filter(l => (l.linea === 'maquinaria') !== !!l.es_arriendo).forEach(l => add('lin:' + l.id, 'Línea de negocio no calza con "es arriendo"', l.codigo || 's/código', `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 45)}`, {lic: l.id}));
+  if (D.hasLinea) L.filter(l => (lineaLic(l) === 'maquinaria') !== !!l.es_arriendo).forEach(l => add('lin:' + l.id, 'Línea de negocio no calza con "es arriendo"', l.codigo || 's/código', `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 45)}`, {lic: l.id}));
   const prApp = L.filter(l => /\[per:/.test(l.notas || ''));
   Object.entries(grp(prApp, l => (l.notas.match(/\[per:([^\]]+)\]/) || [])[1])).filter(([, a]) => a.length > 1).forEach(([p, a]) => add('per2:' + p, 'Prórroga registrada dos veces como venta', a.map(l => l.codigo).join(', '), a.map(l => clp(totL(l))).join(' + '), {lic: a[1].id}));
   // doble conteo de prórrogas: el total del Excel no debe incluir prórrogas que ya se registraron como venta desde la app
