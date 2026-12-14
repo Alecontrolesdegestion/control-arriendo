@@ -216,6 +216,23 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy2);box-shadow:0 0
 .cc-sec{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
 .cc-sh{display:flex;align-items:center;gap:8px;padding:11px 14px;background:#f7f9fb;cursor:pointer;user-select:none}.cc-sh:hover{background:#eef4fb}.cc-st{flex:1}.cc-ss{white-space:nowrap}
 .cc-sb{padding:12px 14px}
+.cc-ico{font-size:16px;width:22px;text-align:center;flex:none}
+.cc-rw{display:flex;align-items:center;gap:6px}.cc-rw input{flex:1}
+.cc-op span:first-of-type{flex:none}.cc-op span:nth-of-type(2){flex:1}
+.td-g{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden;background:#fff}
+.td-h{display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;user-select:none;background:#f7f9fb;flex-wrap:wrap}.td-h:hover{background:#eef4fb}.td-t{flex:1;min-width:160px}
+.td-n{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.td-n.red{background:#fdecea;color:#c62828}.td-n.orange{background:#fff1e3;color:#c25e00}.td-n.amber{background:#fff7e0;color:#9a6b00}.td-n.blue{background:#e8f0fa;color:#1d5aa0}.td-n.green{background:#e8f5e9;color:#2e7d32}
+.td-b{padding:6px 10px 8px}
+.td-b .al{background:#fff!important;border:0!important;border-left:3px solid!important;border-radius:0;padding:7px 10px;margin:0;font-size:13.5px;line-height:1.45}
+.td-b .al + .al{border-top:1px solid var(--line)!important}
+.td-b .al.red{border-left-color:#d93025!important}.td-b .al.orange{border-left-color:#f08a24!important}.td-b .al.amber{border-left-color:#e6a821!important}.td-b .al.blue{border-left-color:#4f8fd6!important}.td-b .al.green{border-left-color:#43a047!important}
+.td-b .al .ic{font-size:15px}.td-b .al:hover{transform:none;box-shadow:none;background:#fafbfc!important}
+.kpis{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+#respCard.flash{animation:flashR 1.6s ease 2}@keyframes flashR{50%{box-shadow:0 0 0 4px rgba(230,81,0,.35)}}
+.cc-pvs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.cc-pv{padding:7px 14px;border:1px dashed #c3ccd8;border-radius:999px;background:#fbfcfd;font-size:13px;font-weight:500;color:var(--navy)}
+.cc-pv:hover{border-style:solid;border-color:var(--navy2);background:#f2f6fb}
 .cc-tot2{display:flex;justify-content:space-between;padding:10px 14px;background:var(--pale);border-radius:10px;color:var(--navy)}
 .ad-list{display:flex;flex-direction:column;gap:6px}
 .ad-it{border:1px solid var(--line);border-radius:10px;background:#fff}.ad-it.on{border-color:var(--navy2);box-shadow:0 0 0 2px rgba(29,90,160,.12)}
@@ -549,6 +566,19 @@ async function go() {
 window.addEventListener('hashchange', go);
 
 /* ---------------- Vista: Inicio ---------------- */
+/* "Qué hacer hoy" agrupado por tipo de tarea, compacto y plegable (los avisos y su prioridad no cambian) */
+const TODO_G = [['oc', '📄', 'OC por pedir', x => x.ic === '📄' || /sin OC|Pedir la OC/i.test(x.t)], ['edp', '💰', 'EDP por confeccionar o enviar', x => /Confeccionar EDP|sin cobrar|por enviar|EDP final/i.test(x.t)],
+  ['hes', '🧾', 'HES y aprobaciones', x => x.ic === '🧾' || /HES/.test(x.t)], ['cot', '📝', 'Cotizaciones por cerrar', x => x.ic === '📝' || /Cotizaci[oó]n/i.test(x.t)],
+  ['hor', '📋', 'Horómetros por registrar', x => x.ic === '📋' || /hor[oó]metro/i.test(x.t)], ['tal', '🔧', 'Taller', x => /taller/i.test(x.t)], ['resp', '💾', 'Respaldo de datos', x => x.ic === '💾'], ['otr', '🔔', 'Otros avisos', () => true]];
+const TODO_P = {red: 0, orange: 1, amber: 2, blue: 3, green: 4}, TODO_T = {red: 'urgente', orange: 'atención', amber: 'revisar', blue: 'informativo', green: 'ok'};
+function todoHoyHTML(L) {
+  let plg = null; try { plg = JSON.parse(localStorage.getItem('ini_plegados') || 'null'); } catch (e) {}
+  const G = TODO_G.map(([k, ic, t, f]) => ({k, ic, t, f, L: []})); L.forEach(x => { (G.find(g => g.f(x)) || G[G.length - 1]).L.push(x); });
+  return G.filter(g => g.L.length).map(g => { g.L.sort((a, b) => (TODO_P[a.lv] ?? 9) - (TODO_P[b.lv] ?? 9)); g.p = TODO_P[g.L[0].lv] ?? 9; return g; }).sort((a, b) => a.p - b.p)
+    .map(g => { const cerr = plg ? !!plg[g.k] : g.p > 1, cnt = {}; g.L.forEach(x => cnt[x.lv] = (cnt[x.lv] || 0) + 1);
+      return `<div class="td-g${cerr ? ' pl' : ''}" data-tdg="${g.k}"><div class="td-h"><span class="cc-car">${cerr ? '▸' : '▾'}</span><span class="td-t">${g.ic} <b>${g.t}</b></span>${Object.keys(TODO_P).filter(l => cnt[l]).map(l => `<span class="td-n ${l}">${cnt[l]} ${TODO_T[l]}</span>`).join('')}</div>
+        <div class="td-b"${cerr ? ' hidden' : ''}>${g.L.map(x => `<div class="al ${x.lv}"><div class="ic">${x.ic}</div><div class="tx">${x.t}</div></div>`).join('')}</div></div>`; }).join('');
+}
 function vInicio() {
   const L = alertas();
   let vOC = 0, vPal = 0, env = 0, pendEnv = 0, hesP = 0, enFaena = 0;
@@ -573,11 +603,15 @@ function vInicio() {
     <div class="kpi"><div class="l">Arriendos activos</div><div class="v">${enFaena}</div></div>
   </div>
   <div class="card"><div class="row"><h2 style="margin:0">Qué hacer hoy</h2><span class="sp"></span><span class="muted small">${L.length} aviso(s) · ${fd(todayISO())}</span></div>
-  <div style="margin-top:10px">${L.length ? L.map(x => `<div class="al ${x.lv}"><div class="ic">${x.ic}</div><div class="tx">${x.t}</div></div>`).join('') : '<div class="msg ok">Todo al día. No hay avisos.</div>'}</div></div>
+  <div style="margin-top:10px">${(() => { const u = AJ('ultimo_respaldo'), d = u ? days(u, todayISO()) : null, LL = d == null || d > 30 ? L.concat([{lv: 'amber', ic: '💾', t: `<b>Respaldo de sus datos</b>: ${u ? `el último fue hace ${d} días` : 'aún no ha descargado ninguno'}. Se recomienda uno al mes. <a href="#" data-goresp>Ir al respaldo</a>`}]) : L;
+    return LL.length ? todoHoyHTML(LL) : ''; })() || (L.length ? '' : '<div class="msg ok">Todo al día. No hay avisos.</div>')}</div></div>
   ${(() => { const u = AJ('ultimo_respaldo'), d = u ? days(u, todayISO()) : null, viejo = d == null || d > 30;
-    return `<div class="card" style="border-left:4px solid ${viejo ? '#e65100' : '#1e8e3e'}"><div class="row" style="gap:10px;flex-wrap:wrap"><div><b>💾 Respaldo de sus datos</b><div class="small muted">${u ? `Último respaldo: ${fd(u)} (hace ${d} día${d === 1 ? '' : 's'}).` : 'Aún no ha descargado un respaldo.'} ${viejo ? '<b style="color:#e65100">Le recomendamos descargar uno al mes y guardarlo en su computador o correo.</b>' : 'Al día.'}</div></div><span class="sp"></span><button id="respB">⬇ Respaldo completo (Excel)</button><button onclick="location.hash='papelera'" title="Lo que se ha borrado: se puede restaurar">🗑️ Papelera</button></div></div>`; })()}`;
+    return `<div class="card" id="respCard" style="border-left:4px solid ${viejo ? '#e65100' : '#1e8e3e'}"><div class="row" style="gap:10px;flex-wrap:wrap"><div><b>💾 Respaldo de sus datos</b><div class="small muted">${u ? `Último respaldo: ${fd(u)} (hace ${d} día${d === 1 ? '' : 's'}).` : 'Aún no ha descargado un respaldo.'} ${viejo ? '<b style="color:#e65100">Le recomendamos descargar uno al mes y guardarlo en su computador o correo.</b>' : 'Al día.'}</div></div><span class="sp"></span><button id="respB">⬇ Respaldo completo (Excel)</button><button onclick="location.hash='papelera'" title="Lo que se ha borrado: se puede restaurar">🗑️ Papelera</button></div></div>`; })()}`;
   $('hNuevo').onclick = () => formArriendo();
+  document.querySelectorAll('[data-tdg] > .td-h').forEach(h => h.onclick = () => { const g = h.parentElement, b = g.querySelector('.td-b'); b.hidden = !b.hidden; g.classList.toggle('pl', b.hidden); h.querySelector('.cc-car').textContent = b.hidden ? '▸' : '▾';
+    try { const o = {}; document.querySelectorAll('[data-tdg]').forEach(x => o[x.dataset.tdg] = x.classList.contains('pl')); localStorage.setItem('ini_plegados', JSON.stringify(o)); } catch (e) {} });
   if ($('respB')) $('respB').onclick = respaldoCompleto;
+  document.querySelectorAll('[data-goresp]').forEach(a => a.onclick = e => { e.preventDefault(); const c = $('respCard'); if (!c) return; c.scrollIntoView({behavior: 'smooth', block: 'center'}); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); });
   document.querySelectorAll('[data-pend]').forEach(k => k.onclick = () => verPendientes(k.dataset.pend));
   document.querySelectorAll('[data-sinarr]').forEach(b => b.onclick = e => { e.preventDefault(); const c = byId('cotizaciones', b.dataset.sinarr); if (!c || !confirm(`¿La cotización ${nCot(c)} es un servicio que no lleva arriendo de máquina?\n\nSe quita este aviso. La venta sigue contando en Gestión.`)) return;
     guardar(() => upd('cotizaciones', c.id, {notas: ((c.notas || '') + ' [sin_arriendo]').trim()}), 'Aviso quitado'); });
@@ -2535,6 +2569,11 @@ const CC_RAPIDOS = [['Supervisor', 'mes', 1, 'supervisor'], ['Prevencionista de 
 const CC_GRUPOS = [['personal', '👷', 'Personal'], ['vehiculos', '🚙', 'Vehículos y traslados'], ['faena', '🏕️', 'Faena e instalaciones'], ['seguridad', '🦺', 'Seguridad y salud'], ['mantencion', '🔧', 'Mantención'], ['adic', '🧯', 'Adicionales incluidos en el precio de cada equipo'], ['otros', '📦', 'Otros']];
 const CC_GK = {supervisor: 'personal', prevencion: 'personal', chofer: 'personal', camioneta: 'vehiculos', cam_arr: 'vehiculos', diesel: 'vehiculos', pasajes: 'vehiculos',
   container: 'faena', faena: 'faena', bano: 'faena', radio: 'faena', starlink: 'faena', oxigeno: 'seguridad', examenes: 'seguridad', mant250: 'mantencion'};
+const CC_ICO = {supervisor: '👷', prevencion: '⛑️', chofer: '🚘', camioneta: '🛻', cam_arr: '🚙', diesel: '⛽', pasajes: '✈️', container: '🏠', faena: '🏗️', bano: '🚻', radio: '📻', starlink: '🛰️', oxigeno: '🫁', examenes: '🩺', mant250: '🔧'};
+const adIco = x => { const t = (x && (x.id + ' ' + (x.nombre || ''))) || ''; return /ansul|incend|extint/i.test(t) ? '🧯' : /fatiga|somnol/i.test(t) ? '😴' : /insumo|lubric|aceite|filtro/i.test(t) ? '🛢️' : /mec250|mantenc/i.test(t) ? '🔧' : /invierno|fr[ií]o/i.test(t) ? '❄️' : /gps|c[aá]mara|monitor/i.test(t) ? '📡' : '📦'; };
+const ccIco = r => { if (r.adic) { let x = null; try { x = adicCatalogo().find(a => a.id === r.adic); } catch (e) {} return adIco(x || {id: r.adic, nombre: r.c}); }
+  const q = CC_RAPIDOS.find(x => x[0] === r.c); if (q) return CC_ICO[q[3]] || '📦'; if ((D.personal || []).some(p => p.cargo === r.c)) return '👤';
+  return (CC_GRUPOS.find(g => g[0] === ccGrupo(r)) || [0, '📦'])[1]; };
 const CC_FOLD = new Set();   // grupos plegados en la tabla
 function ccGrupo(r) {
   if (r.adic) return 'adic'; if (r.g && CC_GRUPOS.some(g => g[0] === r.g)) return r.g;
@@ -2573,7 +2612,7 @@ function formAdicionales() {
     <div class="small muted" style="margin:4px 0 10px">Marque los que pide el cliente; al marcar uno se abre para elegir <b>equipos</b>, <b>valor</b> y si va <b>visible</b> (ítem en la oferta) o <b>incluido</b> (se reparte dentro del precio y no se ve). Los precios quedan guardados para las próximas cotizaciones.</div>
     <div class="cc-chips"><button class="chip on" data-adf="">Todos</button><button class="chip" data-adf="seg">🦺 Seguridad (ANSUL, fatiga)</button><button class="chip" data-adf="man">🔧 Mantención</button>${L.some(x => adG(x) === 'otr') ? '<button class="chip" data-adf="otr">📦 Otros</button>' : ''}</div>
     <div class="ad-list">${L.map((x, k) => `<div class="ad-it" data-adg="${adG(x)}" data-k="${k}">
-      <label class="ad-h"><input type="checkbox" data-adu="${k}" style="width:auto"><span class="ad-n"><b>${esc(x.nombre)}</b><span class="small muted"> · por ${esc(x.unidad)}${x.precio ? ' · ' + clp(x.precio) : ' · sin valor'}</span></span><span class="ad-car">▾</span></label>
+      <label class="ad-h"><input type="checkbox" data-adu="${k}" style="width:auto"><span class="cc-ico">${adIco(x)}</span><span class="ad-n"><b>${esc(x.nombre)}</b><span class="small muted"> · por ${esc(x.unidad)}${x.precio ? ' · ' + clp(x.precio) : ' · sin valor'}</span></span><span class="ad-car">▾</span></label>
       <div class="ad-b" hidden>
         <div class="small muted" style="margin-bottom:6px">${x.base === 'mantencion' ? 'Cantidad = horas del equipo ÷ 250. ' : x.base === 'mes' ? 'Cantidad = meses del arriendo. ' : ''}${x.precio_uf ? `${nf(x.precio_uf, 2)} UF = ${clp(x.precio)} (UF ${clp(P('uf', 40000))}). ` : ''}${x.nota ? esc(x.nota) : ''}</div>
         <div class="ad-grid"><div><label>Nombre en la oferta</label><input data-adn="${k}" value="${esc(x.nombre)}"></div>
@@ -2651,7 +2690,7 @@ function compartidosHTML(c) {
   if (!verInternos) return '';
   const cc = c.compartidos || {rows: [], modo: 'horas'}, R = aplicarCompartidos(c), rows = cc.rows || [];
   if (!D.hasCC) return `<div class="card"><h2 style="margin:0 0 4px">🧩 Costos compartidos</h2><div class="msg err small">Para usar esta sección ejecute <b>sql/15_costos_compartidos.sql</b> en Supabase.</div></div>`;
-  const fila = (r, k) => `<tr><td><input data-cc="${k}" data-ck="c" value="${esc(r.c)}">${r.para && r.para.length ? `<div class="small muted">solo en: ${esc(r.para.join(', '))}</div>` : ''}</td><td><input data-cc="${k}" data-ck="u" value="${esc(r.u || '')}"></td><td class="n"><input data-cc="${k}" data-ck="q" inputmode="decimal" value="${r.q ?? ''}" style="text-align:right"></td><td class="n"><input data-cc="${k}" data-ck="p" inputmode="numeric" value="${r.p ?? ''}" style="text-align:right" placeholder="costo"></td><td class="n">${clp((+r.q || 0) * (+r.p || 0))}</td><td><button class="dan sm" data-ccx="${k}" title="Quitar">✕</button></td></tr>`;
+  const fila = (r, k) => `<tr><td><div class="cc-rw"><span class="cc-ico">${ccIco(r)}</span><input data-cc="${k}" data-ck="c" value="${esc(r.c)}"></div>${r.para && r.para.length ? `<div class="small muted">solo en: ${esc(r.para.join(', '))}</div>` : ''}</td><td><input data-cc="${k}" data-ck="u" value="${esc(r.u || '')}"></td><td class="n"><input data-cc="${k}" data-ck="q" inputmode="decimal" value="${r.q ?? ''}" style="text-align:right"></td><td class="n"><input data-cc="${k}" data-ck="p" inputmode="numeric" value="${r.p ?? ''}" style="text-align:right" placeholder="costo"></td><td class="n">${clp((+r.q || 0) * (+r.p || 0))}</td><td><button class="dan sm" data-ccx="${k}" title="Quitar">✕</button></td></tr>`;
   return `<div class="card cc-card"><div class="row" style="gap:8px"><h2 style="margin:0">🧩 Costos compartidos</h2><span class="sp"></span><label class="row small" style="margin:0;gap:4px">Repartir <select id="ccMo" style="width:auto"><option value="horas" ${cc.modo !== 'iguales' && cc.modo !== 'monto' ? 'selected' : ''}>según horas de cada equipo</option><option value="iguales" ${cc.modo === 'iguales' ? 'selected' : ''}>en partes iguales</option><option value="monto" ${cc.modo === 'monto' ? 'selected' : ''}>según monto de cada ítem</option></select></label></div>
     <div class="small muted" style="margin:4px 0 10px">Se reparten solos en el costo de los equipos y suben su precio sugerido. Pinche cada lista para abrirla o cerrarla.</div>
     ${(() => {
@@ -2664,10 +2703,13 @@ function compartidosHTML(c) {
       const tCC = nor.length ? `<div class="tw"><table class="cc-t">${cab}<tbody>${gr.map(x => { const sub = x.L.reduce((t, [r]) => t + (+r.q || 0) * (+r.p || 0), 0), pl = CC_FOLD.has(x.g);
           return `<tr class="cc-gh" data-ccg="${x.g}"><td colspan="4"><span class="cc-car">${pl ? '▸' : '▾'}</span> ${x.ic} <b>${esc(x.t)}</b> <span class="muted small">· ${x.L.length}</span></td><td class="n"><b>${clp(sub)}</b></td><td></td></tr>` + (pl ? '' : x.L.map(([r, k]) => fila(r, k)).join('')); }).join('')}</tbody></table></div>` : '<div class="small muted">Aún no hay costos compartidos.</div>';
       const tAD = ad.length ? `<div class="tw"><table class="cc-t">${cab}<tbody>${ad.map(([r, k]) => fila(r, k)).join('')}</tbody></table></div>` : '<div class="small muted">Aún no hay adicionales incluidos. (Los adicionales "visibles" salen como ítem en la oferta, en la tabla de ítems.)</div>';
+      const pvCC = `<div class="cc-pvs">${CC_GRUPOS.filter(([g]) => !['adic', 'otros'].includes(g) && CC_RAPIDOS.some(x => (CC_GK[x[3]] || 'otros') === g)).map(([g, ic, t]) => `<button type="button" class="cc-pv" data-ccpv="${g}" title="Ver y elegir ${esc(t.toLowerCase())}">${ic} ${esc(t)}</button>`).join('')}</div>`;
+      const AL = (() => { try { return adicCatalogo(); } catch (e) { return []; } })(), adG = x => /^(ansul|fatiga)/.test(x.id) || /ansul|fatiga|somnol|incend|extint/i.test(x.nombre || '') ? 'seg' : x.base === 'mantencion' || /mantenc|250 ?h/i.test(x.nombre || '') ? 'man' : 'otr';
+      const pvAD = `<div class="cc-pvs">${[['seg', '🦺', 'Seguridad (ANSUL, fatiga)'], ['man', '🔧', 'Mantención'], ['otr', '📦', 'Otros']].filter(([g]) => AL.some(x => adG(x) === g)).map(([g, ic, t]) => `<button type="button" class="cc-pv" data-adpv="${g}" title="Ver y elegir">${ic} ${t}</button>`).join('')}</div>`;
       return sec('sec-cc', '🧩', 'Costos compartidos', 'Personal de apoyo, vehículos, faena, seguridad… <b>No salen como ítem en la oferta</b>: se reparten solos en el costo de los equipos. (El transporte de la maquinaria va en Movilización / desmovilización.)', nor,
-          '<button class="pri sm" id="ccAdd">＋ Agregar costos</button><button class="sm" data-ccq="-1">＋ Otro (escribir)</button>', tCC)
+          '<button class="pri sm" id="ccAdd">＋ Agregar costos</button><button class="sm" data-ccq="-1">＋ Otro (escribir)</button>', pvCC + tCC)
         + sec('sec-ad', '🧯', 'Adicionales incluidos en el precio', 'ANSUL, fatiga y somnolencia, insumos de mantención 250 h… Cada equipo carga lo suyo y no se ve como ítem en la oferta.', ad,
-          '<button class="pri sm" id="ccAdic">＋ Agregar adicionales</button>', tAD); })()}
+          '<button class="pri sm" id="ccAdic">＋ Agregar adicionales</button>', pvAD + tAD); })()}
     ${rows.length ? `<div class="cc-tot2"><span><b>Total a repartir</b></span><b>${clp(R.total)}</b></div>
       <div class="small" style="margin-top:6px">Reparto: ${R.dest.map(it => `<b>${esc(it.item)}</b> ${clp(it.cc_share || 0)}${cc.modo === 'horas' ? ` (${nf(hrsItem(it))} h)` : ''}`).join(' · ') || '<span class="muted">no hay equipos donde repartir</span>'}. Se suma en el 🧮 de cada equipo como "Costos compartidos".</div>` : ''}
   </div>`;
@@ -2679,18 +2721,18 @@ function ccFilaRapida(k) {   // fila nueva a partir de CC_RAPIDOS[k] (mismos val
   if (x[3] === 'mant250') { const h = (COT.items || []).filter(i => i.tipo === 'i' && i.equipo_tipo_id && !/moviliz/i.test(i.desc || '')).reduce((t, i) => t + hrsItem(i), 0); x = [...x]; x[2] = Math.max(1, Math.floor(h / 250)); toast(`Mantenciones de 250 h: ${x[2]} (${nf(h)} h de equipos en total). Ajuste la cantidad si hace falta.`); }
   return {c: x[0], u: x[1], q: x[2], p: ccValorPrev(x[3]), g: CC_GK[x[3]] || 'otros'};
 }
-function formCostos() {
+function formCostos(g0) {
   if (!COT) return;
   const CC = () => { COT.compartidos = COT.compartidos || {rows: [], modo: 'horas'}; COT.compartidos.rows = COT.compartidos.rows || []; return COT.compartidos; };
   const ya = new Set(((COT.compartidos || {}).rows || []).map(r => r.c));
-  const ops = CC_RAPIDOS.map((x, k) => ({id: 'q' + k, g: CC_GK[x[3]] || 'otros', t: x[0], d: `por ${x[1]}${ccValorPrev(x[3]) ? ' · ' + clp(ccValorPrev(x[3])) : ''}`}))
-    .concat((D.personal || []).filter(p => !CC_RAPIDOS.some(x => x[0] === p.cargo)).map(p => ({id: 'p' + p.id, g: 'personal', t: p.cargo, d: `catálogo de personal${+p.valor_hh ? ' · ' + clp(p.valor_hh * P('horas_mes', 180)) + '/mes' : ''}`})));
+  const ops = CC_RAPIDOS.map((x, k) => ({id: 'q' + k, ic: CC_ICO[x[3]] || '📦', g: CC_GK[x[3]] || 'otros', t: x[0], d: `por ${x[1]}${ccValorPrev(x[3]) ? ' · ' + clp(ccValorPrev(x[3])) : ''}`}))
+    .concat((D.personal || []).filter(p => !CC_RAPIDOS.some(x => x[0] === p.cargo)).map(p => ({id: 'p' + p.id, ic: '👤', g: 'personal', t: p.cargo, d: `catálogo de personal${+p.valor_hh ? ' · ' + clp(p.valor_hh * P('horas_mes', 180)) + '/mes' : ''}`})));
   const G = CC_GRUPOS.filter(([g]) => g !== 'adic' && g !== 'otros' && ops.some(o => o.g === g));
   modal(`<div class="row"><h3 style="margin:0">＋ Agregar costos compartidos</h3><span class="sp"></span><button id="cfX">Cerrar</button></div>
     <div class="small muted" style="margin:4px 0 10px">Marque todos los que necesite y presione <b>Agregar</b>. Los que ya están en la cotización aparecen con ✓.</div>
     <div class="cc-chips" id="cfChips"><button class="chip on" data-cf="">Todos</button>${G.map(([g, ic, t]) => `<button class="chip" data-cf="${g}">${ic} ${esc(t)}</button>`).join('')}</div>
     <input id="cfQ" placeholder="🔎 Buscar (ej. starlink, supervisor, baño…)" style="margin:8px 0 6px">
-    <div id="cfL" class="cc-list">${G.map(([g, ic, t]) => `<div class="cc-lg" data-g="${g}"><div class="cc-lgt">${ic} ${esc(t)}</div>${ops.filter(o => o.g === g).map(o => `<label class="cc-op${ya.has(o.t) ? ' ya' : ''}" data-g="${g}" data-t="${esc(normTxt(o.t + ' ' + o.d))}"><input type="checkbox" data-cfo="${o.id}" ${ya.has(o.t) ? 'disabled' : ''} style="width:auto"><span><b>${esc(o.t)}</b><span class="small muted"> · ${esc(o.d)}</span></span>${ya.has(o.t) ? '<span class="cc-ya">✓ ya agregado</span>' : ''}</label>`).join('')}</div>`).join('')}
+    <div id="cfL" class="cc-list">${G.map(([g, ic, t]) => `<div class="cc-lg" data-g="${g}"><div class="cc-lgt">${ic} ${esc(t)}</div>${ops.filter(o => o.g === g).map(o => `<label class="cc-op${ya.has(o.t) ? ' ya' : ''}" data-g="${g}" data-t="${esc(normTxt(o.t + ' ' + o.d))}"><input type="checkbox" data-cfo="${o.id}" ${ya.has(o.t) ? 'disabled' : ''} style="width:auto"><span class="cc-ico">${o.ic}</span><span><b>${esc(o.t)}</b><span class="small muted"> · ${esc(o.d)}</span></span>${ya.has(o.t) ? '<span class="cc-ya">✓ ya agregado</span>' : ''}</label>`).join('')}</div>`).join('')}
       </div>
     <div class="row" style="gap:6px;margin-top:10px"><span class="small muted" id="cfN">0 seleccionados</span><span class="sp"></span><button id="cfC">Cancelar</button><button class="pri" id="cfOk">Agregar</button></div>`);
   $('mbox').classList.add('wide');
@@ -2707,6 +2749,7 @@ function formCostos() {
     sel.forEach(id => { if (id[0] === 'q') { const r = ccFilaRapida(+id.slice(1)); if (r) CC().rows.push(r); }
       else { const pe = byId('personal', id.slice(1)); if (pe) CC().rows.push({c: pe.cargo, u: 'mes', q: 1, p: Math.round((+pe.valor_hh || 0) * P('horas_mes', 180)) || null, g: 'personal'}); } });
     closeModal(); if ($('ccBox')) { $('ccBox').innerHTML = compartidosHTML(COT); bindCompartidos(); } renderItems(); toast(`${sel.length} costo(s) agregado(s) · recuerde Guardar`); };
+  if (g0) { const b = document.querySelector(`[data-cf="${g0}"]`); if (b) b.click(); }
   setTimeout(() => { try { $('cfQ').focus(); } catch (e) {} }, 50);
 }
 function bindCompartidos() {
@@ -2714,14 +2757,16 @@ function bindCompartidos() {
   const CC = () => { COT.compartidos = COT.compartidos || {rows: [], modo: 'horas'}; COT.compartidos.rows = COT.compartidos.rows || []; return COT.compartidos; };
   const redo = () => setTimeout(() => { if (!$('ccBox') || !COT) return; $('ccBox').innerHTML = compartidosHTML(COT); bindCompartidos(); renderItems(); }, 0);
   document.querySelectorAll('[data-ccq]').forEach(b => b.onclick = () => { const r = ccFilaRapida(+b.dataset.ccq); CC().rows.push(r || {c: '', u: 'gl', q: 1, p: null}); redo(); });
-  if ($('ccAdd')) $('ccAdd').onclick = formCostos;
+  if ($('ccAdd')) $('ccAdd').onclick = () => formCostos();
+  document.querySelectorAll('[data-ccpv]').forEach(b => b.onclick = () => formCostos(b.dataset.ccpv));
+  document.querySelectorAll('[data-adpv]').forEach(b => b.onclick = () => { formAdicionales(); const f = document.querySelector(`[data-adf="${b.dataset.adpv}"]`); if (f) f.click(); });
   document.querySelectorAll('[data-ccg]').forEach(tr => tr.onclick = () => { const g = tr.dataset.ccg; CC_FOLD.has(g) ? CC_FOLD.delete(g) : CC_FOLD.add(g); redo(); });
   if ($('ccPer')) $('ccPer').onchange = () => { const pe = byId('personal', $('ccPer').value); if (!pe) return;
     CC().rows.push({c: pe.cargo, u: 'mes', q: 1, p: Math.round((+pe.valor_hh || 0) * P('horas_mes', 180)) || null}); redo(); };
   document.querySelectorAll('[data-ccx]').forEach(b => b.onclick = () => { CC().rows.splice(+b.dataset.ccx, 1); redo(); });
   document.querySelectorAll('[data-cc]').forEach(inp => inp.onchange = () => { const r = CC().rows[+inp.dataset.cc], k = inp.dataset.ck; if (!r) return; r[k] = ['q', 'p'].includes(k) ? num(inp.value) : inp.value; redo(); });
   if ($('ccMo')) $('ccMo').onchange = () => { CC().modo = $('ccMo').value; redo(); };
-  if ($('ccAdic')) $('ccAdic').onclick = formAdicionales;
+  if ($('ccAdic')) $('ccAdic').onclick = () => formAdicionales();
 }
 
 /* ---------- Registro comercial (licitaciones y ofertas) e indicadores de gestión ---------- */
