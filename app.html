@@ -268,6 +268,7 @@ async function loadAll() {
   D.hasArea = D.arriendos.some(a => 'area' in a);
   D.hasLinea = (D.licitaciones || []).some(l => 'linea' in l);
   D.hasMaqL = (D.licitaciones || []).some(l => 'monto_maquinaria' in l);
+  D.hasFOC = (D.periodos || []).some(p => 'fecha_oc' in p);
   D.hasHitos = (D.licitaciones || []).some(l => 'fecha_limite_oferta' in l);
   D.hasTram = (D.licitaciones || []).some(l => 'tramites' in l);
   D.hasHora = (D.licitaciones || []).some(l => 'hora_limite_oferta' in l);
@@ -966,10 +967,10 @@ function formOC(a) {
   if (!pend.length) return alert('Todos los períodos ya tienen OC. Para cambiar un N° de OC, edítelo en la pestaña Períodos.');
   modal(`<h3>Registrar OC / SolPed</h3><div class="f">
     <div><label>Período</label><select id="oP">${pend.map(p => `<option value="${p.id}">Período ${p.n} (${p.tipo === 'inicial' ? 'inicial' : 'prórroga'}) ${fd(p.desde)}</option>`).join('')}</select></div>
-    <div><label>N° OC / SolPed</label><input id="oN"></div></div>
+    <div><label>N° OC / SolPed</label><input id="oN"></div>${D.hasFOC ? `<div><label title="Mes en que la venta cuenta para su meta (Mis ventas)">Fecha de la OC</label><input type="date" id="oF" value="${todayISO()}"></div>` : ''}</div>
     <div class="mf"><button id="oCan">Cancelar</button><button class="pri" id="oOk">Guardar</button></div>`);
   $('oCan').onclick = closeModal;
-  $('oOk').onclick = () => { if (!val('oN')) return alert('Escriba el N° de OC.'); guardar(async () => { const pp = await upd('periodos', val('oP'), {estado: 'con_oc', oc: val('oN')}); if (pp && pp.tipo === 'prorroga') await regProrroga(a, pp); if (a.estado === 'palabra') await upd('arriendos', a.id, {estado: 'con_oc'}); }, 'OC registrada'); };
+  $('oOk').onclick = () => { if (!val('oN')) return alert('Escriba el N° de OC.'); guardar(async () => { const pp = await upd('periodos', val('oP'), Object.assign({estado: 'con_oc', oc: val('oN')}, D.hasFOC && val('oF') ? {fecha_oc: val('oF')} : {})); if (pp && pp.tipo === 'prorroga') await regProrroga(a, pp); if (a.estado === 'palabra') await upd('arriendos', a.id, {estado: 'con_oc'}); }, 'OC registrada'); };
 }
 
 function formTerminar(a) {
