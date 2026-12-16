@@ -188,6 +188,7 @@
       <label class="btn primary" for="file" id="upBtn">Cargar Excel</label>
       <input id="file" type="file" accept=".xlsx,.xlsm" hidden>
       <a class="btn" id="goApp" href="app.html" hidden>Ir a gestión</a>
+      <button class="btn" id="misBtn" type="button" hidden title="Su venta de maquinaria, meta y bono (solo usted lo ve)">💼 Mis ventas</button>
 <button id="rep" type="button" title="PDF con lo cobrado y por cobrar, por equipo y período">📄 Reporte de cobros</button>
 <button id="print" type="button">Imprimir / PDF</button>
       <button id="clear" type="button">Borrar datos</button>
@@ -204,6 +205,7 @@
     El archivo se lee <b>solo en este navegador</b>: no se sube a GitHub ni a ningún servidor.<br>
     La próxima vez que abra la página, verá los últimos datos cargados en este equipo.</p>
   </div>
+  <section id="misv" hidden></section>
   <div id="dash" hidden>
     <section id="resumen" hidden></section>
     <section id="ubic" hidden></section>
@@ -264,6 +266,7 @@ const C = {navy:'#12345e', navy2:'#1d4a80', blue:'#2b7fd4', sky:'#8fc5f2', red:'
 const clp = v => (v < 0 ? '-$ ' : '$ ') + Math.round(Math.abs(v || 0)).toLocaleString('es-CL');
 const mm = v => '$ ' + (Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString('es-CL', {maximumFractionDigits: 1}) + ' M' : Math.round(v).toLocaleString('es-CL'));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const AMS = (k, l, v, st) => `<span class="amt" data-k="${esc(k)}" data-l="${esc(String(l).slice(0, 80))}" data-v="${Math.round(v || 0)}" title="Pinche para sumar en la calculadora"${st ? ` style="${st}"` : ''}>${clp(v)}</span>`;   // monto que se suma en la calculadora flotante
 const AMT = (k, l, v, bold) => `<td class="n amt" data-k="${esc(k)}" data-l="${esc(l)}" data-v="${v || 0}" title="Pinche para sumar / quitar">${bold ? '<b>' : ''}${clp(v)}${bold ? '</b>' : ''}</td>`;
 const fdate = d => d ? `${String(d.getUTCDate()).padStart(2,'0')}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${d.getUTCFullYear()}` : '';
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[°º]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -907,7 +910,6 @@ function renderResumen() {
     <div class="rs-top"><div class="rs-izq"><div class="tblwrap" style="margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
       </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div><div id="perdBox">${(() => { try { return perdidaHTML(); } catch (e) { console.error(e); return ''; } })()}</div></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
-    ${ADMIN ? `<div id="bnBox">${(() => { try { return bonoHTML(); } catch (e) { console.error(e); return ''; } })()}</div>` : ''}
     <div id="icBox" data-ym="${ym}">${(() => { try { return icHTML(ym); } catch (e) { console.error(e); return ''; } })()}</div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
@@ -1422,13 +1424,20 @@ function excelEquipos() {
 }
 
 /* ===== MI GESTIÓN Y BONO (solo el administrador): meta mensual de venta de maquinaria ===== */
-let BONO = null, LICB = [], BONO_SQL = false, BN_OPEN = false;
+let BONO = null, LICB = [], BONO_SQL = false, BN_OPEN = false, BREG = {}, BREG_SQL = false;
 const bonoDef = () => ({inicio: hoyU().slice(0, 7), meta: 350000000, bono: 2000000, servicios: false, usar: {}, excl: []});
 function bonoCalc() {
   const C = BONO || bonoDef(), ymHoy = hoyU().slice(0, 7), excl = new Set(C.excl || []);
   const EQ = equiposRes().filter(E => (C.servicios || !E.serv));
   const out = []; let bolsa = 0, nB = 0;
   for (let m = C.inicio; m <= ymHoy && out.length < 60; m = mesSum(m, 1)) {
+    const G = BREG[m];
+    if (G) {   // mes cerrado: se usa lo guardado, tal como quedó
+      const arrG = (G.arr || []).map(a => ({E: {x: {id: a.id, eq: a.eq, mand: a.mand}, serv: a.serv}, v: a.v})), exclG = new Set((G.arr || []).filter(a => a.excl).map(a => a.id));
+      bolsa = +G.bolsa || 0; nB += +G.bonos || 0;
+      out.push({m, actual: m === ymHoy, cerrado: G.cerrado, arr: arrG, excl: exclG, vA: +G.vA || 0, lic: G.lic || [], vL: +G.vL || 0, venta: +G.venta || 0, falta: Math.max(0, (+G.meta || C.meta) - (+G.venta || 0)), bolsaIni: +G.bolsaIni || 0, uso: +G.uso || 0, cumple: !!G.cumple, extra: +G.extra || 0, bonos: +G.bonos || 0, monto: +G.monto || 0, bolsa, puedeUsar: false, meta: +G.meta || C.meta});
+      continue;
+    }
     const arr = EQ.map(E => ({E, v: ventaMes(E, m)})).filter(x => x.v > 0.5), arrI = arr.filter(x => !excl.has(x.E.x.id)), vA = arrI.reduce((t, x) => t + x.v, 0);
     const lic = (LICB || []).filter(l => l.estado === 'adjudicada' && String(l.fecha_adjudicacion || '').slice(0, 7) === m), vL = lic.reduce((t, l) => t + (+l.monto_maquinaria || 0), 0);
     const venta = vA + vL, falta = Math.max(0, C.meta - venta), bolsaIni = bolsa; let bonos = 0, uso = 0, cumple = false;
@@ -1436,7 +1445,7 @@ function bonoCalc() {
     else if (C.usar && C.usar[m] && bolsa >= falta) { cumple = true; bonos = 1; uso = falta; bolsa -= falta; }
     let extra = 0; while (bolsa >= C.meta) { bolsa -= C.meta; extra++; }
     bonos += extra; nB += bonos;
-    out.push({m, actual: m === ymHoy, arr, excl, vA, lic, vL, venta, falta, bolsaIni, uso, cumple, extra, bonos, monto: bonos * C.bono, bolsa, puedeUsar: venta < C.meta && bolsaIni >= falta});
+    out.push({m, actual: m === ymHoy, meta: C.meta, arr, excl, vA, lic, vL, venta, falta, bolsaIni, uso, cumple, extra, bonos, monto: bonos * C.bono, bolsa, puedeUsar: venta < C.meta && bolsaIni >= falta});
   }
   return {C, M: out, nB, total: nB * C.bono};
 }
@@ -1445,24 +1454,35 @@ function bonoHTML() {
   const {C, M, total} = bonoCalc(), A = M[M.length - 1] || {venta: 0, falta: C.meta, bolsa: 0}, pc = Math.min(100, Math.round(A.venta / C.meta * 100));
   const anio = hoyU().slice(0, 4), totAnio = M.filter(x => x.m.startsWith(anio)).reduce((t, x) => t + x.monto, 0);
   return `<details class="card" id="bnDet" style="margin-top:12px" ${BN_OPEN ? 'open' : ''}><summary style="cursor:pointer"><b>🎯 Mi gestión y bono · meta ${clp(C.meta)} al mes</b> <span class="cap">· solo usted lo ve · ${esc(mesTxt(A.m || hoyU().slice(0, 7)))}: ${clp(A.venta)} (${pc}%)</span></summary>
-    ${BONO_SQL ? `<div class="cap" style="color:#b3261e;margin-top:6px">Para sumar la maquinaria de las licitaciones, ejecute 44_bono_y_ajuste_interco.sql en Supabase.</div>` : ''}
+    ${BONO_SQL ? `<div class="cap" style="color:#b3261e;margin-top:6px">Para sumar la maquinaria de las licitaciones, ejecute 44_bono_y_ajuste_interco.sql en Supabase.</div>` : ''}${BREG_SQL ? `<div class="cap" style="color:#b3261e;margin-top:6px">Para guardar el registro de cada mes, ejecute 45_registro_mi_bono.sql en Supabase.</div>` : ''}
+    ${(() => { const p = bonoCalc().M.filter(x => !x.cerrado && !x.actual); return p.length && !BREG_SQL ? `<div class="cap" style="color:#c27c00;margin-top:6px">📌 Hay ${p.length} mes(es) anterior(es) sin cerrar (${p.map(x => mesCorto(x.m)).join(', ')}). Ciérrelos para que queden registrados tal como están.</div>` : ''; })()}
     <div class="cap" style="margin:6px 0 8px">Venta neta de maquinaria del mes = <b>arriendos a externos</b> (la misma venta del cuadro resumen) + <b>parte de maquinaria de las licitaciones adjudicadas</b> en el mes (campo "🚜 Monto de maquinaria" en Gestión). Cada meta cumplida = ${clp(C.bono)}. Lo que sobra va a la <b>bolsa</b>; cuando la bolsa junta otra meta, se gana otro bono. Usar la bolsa en un mes bajo lo decide usted (casilla en la tabla).</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">Venta ${esc(mesTxt(A.m || hoyU().slice(0, 7)))}</div><div style="font-size:18px;font-weight:700">${clp(A.venta)}</div><div style="height:8px;background:#e8eef7;border-radius:4px;margin-top:4px"><div style="width:${pc}%;height:100%;background:${pc >= 100 ? '#1e8e3e' : '#0b5cad'};border-radius:4px"></div></div></div>
+      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">Venta ${esc(mesTxt(A.m || hoyU().slice(0, 7)))}</div><div style="font-size:18px;font-weight:700">${AMS('bn:v:' + A.m, 'Mi venta · ' + mesTxt(A.m || hoyU().slice(0, 7)), A.venta)}</div><div style="height:8px;background:#e8eef7;border-radius:4px;margin-top:4px"><div style="width:${pc}%;height:100%;background:${pc >= 100 ? '#1e8e3e' : '#0b5cad'};border-radius:4px"></div></div></div>
       <div class="kpi" style="flex:1;min-width:170px"><div class="cap">${A.venta >= C.meta ? '✅ Meta cumplida · sobran' : '⏳ Faltan para la meta'}</div><div style="font-size:18px;font-weight:700;color:${A.venta >= C.meta ? '#1e8e3e' : '#b3261e'}">${clp(Math.abs(A.venta - C.meta))}</div></div>
-      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">💰 Bolsa acumulada</div><div style="font-size:18px;font-weight:700">${clp(A.bolsa)}</div><div class="cap">le faltan ${clp(Math.max(0, C.meta - A.bolsa))} para un bono extra</div></div>
-      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">🏆 Bonos ganados ${anio}</div><div style="font-size:18px;font-weight:700;color:#1e8e3e">${clp(totAnio)}</div><div class="cap">desde ${esc(mesCorto(C.inicio))}: ${clp(total)}</div></div></div>
+      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">💰 Bolsa acumulada</div><div style="font-size:18px;font-weight:700">${AMS('bn:b:' + A.m, 'Bolsa acumulada', A.bolsa)}</div><div class="cap">le faltan ${clp(Math.max(0, C.meta - A.bolsa))} para un bono extra</div></div>
+      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">🏆 Bonos ganados ${anio}</div><div style="font-size:18px;font-weight:700;color:#1e8e3e">${AMS('bn:t:' + anio, 'Bonos ' + anio, totAnio)}</div><div class="cap">desde ${esc(mesCorto(C.inicio))}: ${clp(total)}</div></div></div>
     <div class="tblwrap"><table><thead><tr><th>Mes</th><th class="n">Arriendos externos</th><th class="n">Licitaciones (maquinaria)</th><th class="n">Venta total</th><th>Meta</th><th class="n">Bolsa</th><th class="n">Bono</th><th></th></tr></thead><tbody>
-    ${M.slice().reverse().map(x => `<tr><td><b>${esc(mesCorto(x.m))}</b>${x.actual ? '<div class="cap">en curso</div>' : ''}</td><td class="n">${clp(x.vA)}</td><td class="n">${x.vL ? clp(x.vL) + `<div class="cap">${x.lic.length} adjudicada(s)</div>` : '—'}</td><td class="n"><b>${clp(x.venta)}</b></td>
+    ${M.slice().reverse().map(x => `<tr><td><b>${esc(mesCorto(x.m))}</b>${x.cerrado ? `<div class="cap">🔒 cerrado ${pF(String(x.cerrado).slice(0, 10))}</div>` : x.actual ? '<div class="cap">en curso</div>' : '<div class="cap" style="color:#c27c00">sin cerrar</div>'}</td><td class="n">${AMS('bn:a:' + x.m, 'Arriendos externos · ' + mesCorto(x.m), x.vA)}</td><td class="n">${x.vL ? AMS('bn:l:' + x.m, 'Licitaciones maquinaria · ' + mesCorto(x.m), x.vL) + `<div class="cap">${x.lic.length} adjudicada(s)</div>` : '—'}</td><td class="n"><b>${AMS('bn:vt:' + x.m, 'Venta total · ' + mesCorto(x.m), x.venta)}</b></td>
       <td>${x.venta >= C.meta ? '✅ cumplida' : x.uso ? `✅ con bolsa (${clp(x.uso)})` : `❌ faltan ${clp(x.falta)}`}${x.venta < C.meta && (x.puedeUsar || (C.usar || {})[x.m]) ? `<label class="cap" style="display:block"><input type="checkbox" data-bnu="${x.m}" ${(C.usar || {})[x.m] ? 'checked' : ''} style="width:auto"> usar bolsa</label>` : ''}</td>
-      <td class="n">${clp(x.bolsa)}${x.extra ? `<div class="cap" style="color:#1e8e3e">+${x.extra} bono extra</div>` : ''}</td><td class="n" style="color:${x.monto ? '#1e8e3e' : 'inherit'}"><b>${x.monto ? clp(x.monto) : '—'}</b></td><td><button class="sm" data-bnv="${x.m}">ver</button></td></tr>`).join('')}
+      <td class="n">${clp(x.bolsa)}${x.extra ? `<div class="cap" style="color:#1e8e3e">+${x.extra} bono extra</div>` : ''}</td><td class="n" style="color:${x.monto ? '#1e8e3e' : 'inherit'}"><b>${x.monto ? AMS('bn:m:' + x.m, 'Bono · ' + mesCorto(x.m), x.monto) : '—'}</b></td><td style="white-space:nowrap"><button class="sm" data-bnv="${x.m}">ver</button> ${x.cerrado ? `<span class="cap" title="Cerrado el ${pF(String(x.cerrado).slice(0, 10))}">🔒</span> <button class="sm" data-bnr="${x.m}" title="Reabrir: vuelve a calcularse con los datos actuales">↺</button>` : BREG_SQL ? '' : `<button class="sm" data-bnc="${x.m}" title="Guarda este mes tal como está, para que quede registrado">📌 Cerrar</button>`}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="sm" id="bnXls">⬇ Excel</button>
       <span class="cap">Desde <input id="bnIni" value="${esc(C.inicio)}" style="width:80px;padding:2px 4px"> · Meta $ <input id="bnMeta" value="${C.meta}" style="width:110px;padding:2px 4px"> · Bono $ <input id="bnBono" value="${C.bono}" style="width:90px;padding:2px 4px"> · <label><input type="checkbox" id="bnSrv" ${C.servicios ? 'checked' : ''} style="width:auto"> incluir servicios</label></span><button class="sm" id="bnCfg">Guardar</button></div></details>`;
 }
-function renderBono() { const b = $('bnBox'); if (b) { if ($('bnDet')) BN_OPEN = $('bnDet').open; b.innerHTML = bonoHTML(); } }
+let MISV = false;
+function renderMisVentas() {
+  const sec = $('misv'), btn = $('misBtn'); if (!sec || !btn) return;
+  btn.hidden = !ADMIN || !BONO; if (!ADMIN) { MISV = false; sec.hidden = true; return; }
+  btn.textContent = MISV ? '← Volver al panel' : '💼 Mis ventas';
+  sec.hidden = !MISV; if ($('dash')) $('dash').hidden = MISV || !LIVE; if ($('msg') && MISV) $('msg').innerHTML = ''; if (MISV && $('empty')) $('empty').hidden = true;
+  if (MISV) { BN_OPEN = true; sec.innerHTML = `<h2 class="sectit" style="margin-top:8px">💼 Mis ventas · gestión comercial de maquinaria</h2><div class="cap" style="margin-bottom:6px">Sección personal: solo la ve su cuenta de administrador.</div><div id="bnBox">${(() => { try { return bonoHTML(); } catch (e) { console.error(e); return ''; } })()}</div>`; try { markSel(); } catch (e) {} }
+}
+document.addEventListener('click', e => { if (e.target && e.target.id === 'misBtn') { MISV = !MISV; renderMisVentas(); window.scrollTo(0, 0); } });
+function renderBono() { const b = $('bnBox'); if (b) { if ($('bnDet')) BN_OPEN = $('bnDet').open; b.innerHTML = bonoHTML(); try { markSel(); } catch (e) {} } }
 async function bonoGuardar() {
-  try { await api('ajustes?on_conflict=clave', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({clave: 'bono_cfg', valor: JSON.stringify(BONO)})}); }
+  try { if (!BREG_SQL) await api('bono_registro?on_conflict=mes', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({mes: 'config', datos: BONO})});
+    else await api('ajustes?on_conflict=clave', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({clave: 'bono_cfg', valor: JSON.stringify(BONO)})}); }
   catch (e) { alert(e.message === 'SESSION' ? 'Su sesión expiró.' : 'No se pudo guardar: ' + e.message); }
   BN_OPEN = true; renderBono();
 }
@@ -1482,7 +1502,9 @@ document.addEventListener('click', e => {
     if (e.target.id === 'bnCfg') { const n = id => Math.round(+(val(id) || '').replace(/[^\d]/g, '')) || 0; const ini = (val('bnIni') || '').trim();
       if (!/^\d{4}-\d{2}$/.test(ini)) return alert('Escriba el mes de inicio como AAAA-MM.');
       Object.assign(BONO, {inicio: ini, meta: n('bnMeta') || 350000000, bono: n('bnBono') || 2000000, servicios: $('bnSrv').checked}); return bonoGuardar(); }
-    if (e.target.id === 'bnXls') return bonoExcel(); }
+    if (e.target.id === 'bnXls') return bonoExcel();
+    const cc = e.target.closest('[data-bnc]'); if (cc) return bonoCerrar(cc.dataset.bnc);
+    const rr = e.target.closest('[data-bnr]'); if (rr) return bonoReabrir(rr.dataset.bnr); }
 });
 document.addEventListener('change', e => {
   if (!e.target || !BONO) return;
@@ -1490,10 +1512,24 @@ document.addEventListener('change', e => {
   const x = e.target.closest && e.target.closest('[data-bne]'); if (x) { const s2 = new Set(BONO.excl || []); x.checked ? s2.delete(x.dataset.bne) : s2.add(x.dataset.bne); BONO.excl = [...s2];
     const m = ($('mTitle').textContent.split('·')[1] || '').trim(); bonoGuardar().then(() => { const mm = bonoCalc().M.find(y => mesTxt(y.m) === m); if (mm) bonoDetalle(mm.m); }); }
 });
+async function bonoCerrar(m) {
+  const {M} = bonoCalc(), i = M.findIndex(y => y.m === m), x = M[i]; if (!x) return;
+  const prev = M.slice(0, i).filter(y => !y.cerrado); if (prev.length) return alert(`Primero cierre ${prev.map(y => mesTxt(y.m)).join(', ')}: la bolsa pasa de un mes al siguiente.`);
+  if (!confirm(`¿Cerrar ${mesTxt(m)}?\n\nVenta ${clp(x.venta)} · ${x.cumple ? 'meta cumplida' : 'meta no cumplida'} · bono ${clp(x.monto)} · bolsa ${clp(x.bolsa)}.\n\nQueda registrado tal como está, aunque después cambien los arriendos. Puede reabrirlo si necesita corregir.`)) return;
+  const datos = {vA: Math.round(x.vA), vL: Math.round(x.vL), venta: Math.round(x.venta), meta: x.meta, bolsaIni: Math.round(x.bolsaIni), uso: Math.round(x.uso), cumple: x.cumple, extra: x.extra, bonos: x.bonos, monto: x.monto, bolsa: Math.round(x.bolsa),
+    arr: x.arr.map(a => ({id: a.E.x.id, eq: a.E.x.eq || '', mand: a.E.x.mand || '', serv: !!a.E.serv, v: Math.round(a.v), excl: x.excl.has(a.E.x.id)})), lic: x.lic.map(l => ({codigo: l.codigo, mandante: l.mandante, proyecto: l.proyecto, fecha_adjudicacion: l.fecha_adjudicacion, monto_maquinaria: +l.monto_maquinaria}))};
+  try { await api('bono_registro?on_conflict=mes', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=representation'}, body: JSON.stringify({mes: m, datos})}).then(rw => { BREG[m] = {...datos, cerrado: rw && rw[0] ? rw[0].cerrado : new Date().toISOString()}; }); BN_OPEN = true; renderBono(); }
+  catch (e) { alert(e.message === 'SESSION' ? 'Su sesión expiró.' : 'No se pudo cerrar: ' + e.message); }
+}
+async function bonoReabrir(m) {
+  const sig = Object.keys(BREG).filter(k => k > m); if (sig.length) return alert(`Primero reabra ${sig.sort().reverse().map(mesTxt).join(', ')}: la bolsa pasa de un mes al siguiente.`);
+  if (!confirm(`¿Reabrir ${mesTxt(m)}? Se volverá a calcular con los datos actuales de arriendos y licitaciones.`)) return;
+  try { await api(`bono_registro?mes=eq.${m}`, {method: 'DELETE'}); delete BREG[m]; BN_OPEN = true; renderBono(); } catch (e) { alert('No se pudo reabrir: ' + e.message); }
+}
 function bonoExcel() {
   const {C, M} = bonoCalc();
-  const res = {nombre: 'Bono por mes', cols: [{t: 'Mes', w: 12}, {t: 'Arriendos externos $', w: 18}, {t: 'Licitaciones maquinaria $', w: 20}, {t: 'Venta total $', w: 16}, {t: 'Meta $', w: 14}, {t: 'Cumple', w: 16}, {t: 'Uso de bolsa $', w: 14}, {t: 'Bolsa al cierre $', w: 16}, {t: 'Bonos (n°)', w: 10}, {t: 'Bono $', w: 12}],
-    filas: M.map(x => [x.m, Math.round(x.vA), Math.round(x.vL), Math.round(x.venta), C.meta, x.venta >= C.meta ? 'Sí' : x.uso ? 'Sí, con bolsa' : 'No', Math.round(x.uso), Math.round(x.bolsa), x.bonos, x.monto])};
+  const res = {nombre: 'Bono por mes', cols: [{t: 'Mes', w: 22}, {t: 'Arriendos externos $', w: 18}, {t: 'Licitaciones maquinaria $', w: 20}, {t: 'Venta total $', w: 16}, {t: 'Meta $', w: 14}, {t: 'Cumple', w: 16}, {t: 'Uso de bolsa $', w: 14}, {t: 'Bolsa al cierre $', w: 16}, {t: 'Bonos (n°)', w: 10}, {t: 'Bono $', w: 12}],
+    filas: M.map(x => [x.m + (x.cerrado ? ' (cerrado)' : x.actual ? ' (en curso)' : ' (sin cerrar)'), Math.round(x.vA), Math.round(x.vL), Math.round(x.venta), C.meta, x.venta >= x.meta ? 'Sí' : x.uso ? 'Sí, con bolsa' : 'No', Math.round(x.uso), Math.round(x.bolsa), x.bonos, x.monto])};
   const det = {nombre: 'Detalle', cols: [{t: 'Mes', w: 10}, {t: 'Origen', w: 14}, {t: 'Equipo / código', w: 34}, {t: 'Mandante', w: 28}, {t: 'Monto $', w: 16}, {t: 'Cuenta', w: 8}],
     filas: M.flatMap(x => [...x.arr.map(a => [x.m, 'Arriendo', a.E.x.eq || '', a.E.x.mand || '', Math.round(a.v), x.excl.has(a.E.x.id) ? 'No' : 'Sí']), ...x.lic.map(l => [x.m, 'Licitación', l.codigo || '', l.mandante || '', Math.round(+l.monto_maquinaria), 'Sí'])])};
   const blob = xlsxLibro([res, det]), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Mi gestión y bono ${hoyU()}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
@@ -1539,18 +1575,18 @@ function icHTML(ym) {
     <td>${ed ? `<select data-ic="uunn" data-icc="${esc(x.clave)}" style="width:auto;padding:3px">${IC_UUNN.map(u => `<option ${u === x.uunn ? 'selected' : ''}>${u}</option>`).join('')}</select>` : esc(x.uunn)}</td>
     <td class="n">${ed ? inp('hm', x, x.hm, 70) : nfx(x.hm)}<div class="cap">${x.hmFu}</div></td>
     <td class="n">${ed ? inp('tarifa_hm', x, x.t || '', 80) : clp(x.t)}<div class="cap"${x.t ? '' : ' style="color:#b3261e"'}>${x.tFu}</div></td>
-    <td class="n"><b>${clp(x.total)}</b></td>
+    <td class="n"><b>${AMS('ic:' + ym + ':' + x.clave, (x.equipo || x.clave) + ' · InterCo ' + mesCorto(ym), x.total)}</b></td>
     ${ed ? `<td style="white-space:nowrap"><button class="sm" data-icg="${esc(x.clave)}">💾</button> <button class="sm" data-ici="${esc(x.clave)}" title="${x.incluir ? 'No contar este equipo' : 'Volver a contarlo'}">${x.incluir ? '✕' : '↩'}</button></td>` : ''}</tr>`;
   const libres = ed && Array.isArray(TALL) ? TALL.filter(t => ocClase(t) === 'Maquinaria' && !F.some(x => x.clave === (ocN(t.patente) || t.clave))) : [];
   return `<details class="card" id="icDet" style="margin-top:12px" ${IC_OPEN ? 'open' : ''}><summary style="cursor:pointer"><b>🔁 Maquinaria en contratos propios, valorizada sin operador (InterCo) · ${esc(mesTxt(ym))}</b> <span class="cap">· ${V.length} equipo(s) · ${clp(tot)}</span></summary>
     <div class="cap" style="margin:6px 0 8px">Máquinas de Terracop que trabajan en contratos propios (FG Cover, calicatas, etc.). Cada una se valoriza como si Maquinarias se la arrendara al contrato <b>sin operador</b>: horas máquina del mes × $/HM de lista sin operador. Es solo para reportes: es <b>ingreso de UUNN Maquinarias</b> y <b>costo de la UUNN que la usa</b>; en la empresa se anula. Horas: las del horómetro si están registradas; si no, el mínimo de ${IC_HM} HM del mes.</div>
     <div class="kpis" style="margin:0 0 8px;display:flex;gap:10px;flex-wrap:wrap">
-      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🟢 Venta externa de maquinaria (arriendos)</div><div style="font-size:18px;font-weight:700">${clp(ext)}</div></div>
-      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🔁 Uso interno valorizado (InterCo)</div><div style="font-size:18px;font-weight:700;color:#6a1b9a">${clp(tot)}</div></div>
-      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🚜 Total generado por la maquinaria</div><div style="font-size:18px;font-weight:700">${clp(ext + tot)}</div></div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🟢 Venta externa de maquinaria (arriendos)</div><div style="font-size:18px;font-weight:700">${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🔁 Uso interno valorizado (InterCo)</div><div style="font-size:18px;font-weight:700;color:#6a1b9a">${AMS('ic:tot:' + ym, 'InterCo · ' + mesTxt(ym), tot)}</div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🚜 Total generado por la maquinaria</div><div style="font-size:18px;font-weight:700">${AMS('ic:gen:' + ym, 'Total generado maquinaria · ' + mesTxt(ym), ext + tot)}</div></div></div>
     <div class="tblwrap"><table><thead><tr><th>Equipo</th><th>Contrato / faena</th><th>UUNN que lo usa</th><th class="n">HM del mes</th><th class="n">$/HM sin operador</th><th class="n">Valor</th>${ed ? '<th></th>' : ''}</tr></thead>
     <tbody>${V.map(fila).join('') || `<tr><td colspan="7" class="cap">Sin equipos en contratos propios este mes.</td></tr>`}</tbody>
-    <tfoot><tr><td colspan="5"><b>Ingreso InterCo UUNN Maquinarias</b></td><td class="n"><b>${clp(tot)}</b></td>${ed ? '<td></td>' : ''}</tr>
+    <tfoot><tr><td colspan="5"><b>Ingreso InterCo UUNN Maquinarias</b></td><td class="n"><b>${AMS('ic:ing:' + ym, 'Ingreso InterCo Maquinarias · ' + mesTxt(ym), tot)}</b></td>${ed ? '<td></td>' : ''}</tr>
     ${Object.entries(porU).map(([u, v]) => `<tr><td colspan="5">Costo InterCo UUNN ${esc(u)}</td><td class="n">${clp(-v)}</td>${ed ? '<td></td>' : ''}</tr>`).join('')}</tfoot></table></div>
     ${Object.keys(porD).length > 1 ? `<div class="cap" style="margin-top:6px">Por contrato: ${Object.entries(porD).map(([d, v]) => `${esc(d)} ${clp(v)}`).join(' · ')}</div>` : ''}
     ${X.length ? `<details style="margin-top:6px"><summary class="cap" style="cursor:pointer">No contados (${X.length})</summary><div class="tblwrap"><table><tbody>${X.map(fila).join('')}</tbody></table></div></details>` : ''}
@@ -1558,7 +1594,7 @@ function icHTML(ym) {
       ${ed ? `<select id="icAdd" style="width:auto"><option value="">➕ Agregar equipo (ej. calicatas ENAMI)…</option>${libres.map(t => `<option value="${esc(t.id)}">${esc(`${(t.tipo || '').trim()} ${t.modelo || ''} · ${t.patente || t.clave}`)}</option>`).join('')}</select><span class="cap" style="align-self:center">Edite horas, tarifa o contrato y presione 💾. Lo guardado queda fijo para ese mes.</span>` : ''}</div></details>`;
 }
 const nfx = v => (Math.round((+v || 0) * 10) / 10).toLocaleString('es-CL');
-function renderIC() { const b = $('icBox'); if (b) { if ($('icDet') && !IC_OPEN) IC_OPEN = $('icDet').open; b.innerHTML = icHTML(b.dataset.ym); } }
+function renderIC() { const b = $('icBox'); if (b) { if ($('icDet') && !IC_OPEN) IC_OPEN = $('icDet').open; b.innerHTML = icHTML(b.dataset.ym); try { markSel(); } catch (e) {} } }
 document.addEventListener('toggle', e => { if (e.target && e.target.id === 'icDet') IC_OPEN = e.target.open; }, true);
 async function icGuardar(ym, clave, cambios) {
   const F = icFilas(ym) || [], x = F.find(y => y.clave === clave) || {clave};
@@ -1855,12 +1891,15 @@ async function loadLive() {
       try { IC = await api('interco?select=*') || []; } catch (e) { if (e.message === 'SESSION') throw e; IC = null; IC_ERR += ' interco: ' + e.message; }
       try { IC_B = await api('rpc/interco_base', {method: 'POST', body: '{}'}); } catch (e) { if (e.message === 'SESSION') throw e; IC_B = {flota: [], horas: []}; IC_ERR += ' tarifas: ' + e.message; }
       try { IC_MAP = await api('interco_mapeo?select=*') || []; } catch (e) { if (e.message === 'SESSION') throw e; IC_MAP = []; } }
-    if (ADMIN) { try { const c = await api("ajustes?clave=eq.bono_cfg&select=valor"); BONO = Object.assign(bonoDef(), c && c[0] ? JSON.parse(c[0].valor || '{}') : {}); } catch (e) { if (e.message === 'SESSION') throw e; BONO = bonoDef(); }
+    if (ADMIN) { try { const R = await api('bono_registro?select=mes,datos,cerrado') || []; BREG = {}; R.forEach(x => { if (x.mes !== 'config') BREG[x.mes] = {...x.datos, cerrado: x.cerrado}; });
+        const c = R.find(x => x.mes === 'config'); BONO = Object.assign(bonoDef(), c ? c.datos : {}); BREG_SQL = false; }
+      catch (e) { if (e.message === 'SESSION') throw e; BREG_SQL = true; BREG = {}; try { const c = await api("ajustes?clave=eq.bono_cfg&select=valor"); BONO = Object.assign(bonoDef(), c && c[0] ? JSON.parse(c[0].valor || '{}') : {}); } catch (e2) { if (e2.message === 'SESSION') throw e2; BONO = bonoDef(); } }
       try { LICB = await api('licitaciones?select=id,codigo,mandante,proyecto,estado,fecha_adjudicacion,monto_maquinaria&monto_maquinaria=gt.0') || []; BONO_SQL = false; } catch (e) { if (e.message === 'SESSION') throw e; LICB = []; BONO_SQL = true; } }
     try { await api('rpc/registrar_incumplimientos', {method: 'POST', body: '{}'}); INC = await api('lic_incumplimientos?select=*&order=fecha_limite.desc,id.desc'); } catch (e) { if (e.message === 'SESSION') throw e; INC = null; }
     try { renderGestion(); } catch (e) {}
     try { renderTaller(); } catch (e) { console.error(e); }
     try { renderResumen(); } catch (e) {}
+    try { renderMisVentas(); } catch (e) { console.error(e); }
     if ($('msg').textContent === 'Cargando datos…') $('msg').innerHTML = '';
     return true;
   } catch (e) {
