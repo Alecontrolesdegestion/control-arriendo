@@ -907,6 +907,7 @@ function renderResumen() {
     <div class="rs-top"><div class="rs-izq"><div class="tblwrap" style="margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
       </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div><div id="perdBox">${(() => { try { return perdidaHTML(); } catch (e) { console.error(e); return ''; } })()}</div></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
+    ${ADMIN ? `<div id="bnBox">${(() => { try { return bonoHTML(); } catch (e) { console.error(e); return ''; } })()}</div>` : ''}
     <div id="icBox" data-ym="${ym}">${(() => { try { return icHTML(ym); } catch (e) { console.error(e); return ''; } })()}</div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
@@ -1420,8 +1421,86 @@ function excelEquipos() {
   a.href = URL.createObjectURL(blob); a.download = `Equipos Terracop ${hoy}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
 }
 
+/* ===== MI GESTIÓN Y BONO (solo el administrador): meta mensual de venta de maquinaria ===== */
+let BONO = null, LICB = [], BONO_SQL = false, BN_OPEN = false;
+const bonoDef = () => ({inicio: hoyU().slice(0, 7), meta: 350000000, bono: 2000000, servicios: false, usar: {}, excl: []});
+function bonoCalc() {
+  const C = BONO || bonoDef(), ymHoy = hoyU().slice(0, 7), excl = new Set(C.excl || []);
+  const EQ = equiposRes().filter(E => (C.servicios || !E.serv));
+  const out = []; let bolsa = 0, nB = 0;
+  for (let m = C.inicio; m <= ymHoy && out.length < 60; m = mesSum(m, 1)) {
+    const arr = EQ.map(E => ({E, v: ventaMes(E, m)})).filter(x => x.v > 0.5), arrI = arr.filter(x => !excl.has(x.E.x.id)), vA = arrI.reduce((t, x) => t + x.v, 0);
+    const lic = (LICB || []).filter(l => l.estado === 'adjudicada' && String(l.fecha_adjudicacion || '').slice(0, 7) === m), vL = lic.reduce((t, l) => t + (+l.monto_maquinaria || 0), 0);
+    const venta = vA + vL, falta = Math.max(0, C.meta - venta), bolsaIni = bolsa; let bonos = 0, uso = 0, cumple = false;
+    if (venta >= C.meta) { cumple = true; bonos = 1; bolsa += venta - C.meta; }
+    else if (C.usar && C.usar[m] && bolsa >= falta) { cumple = true; bonos = 1; uso = falta; bolsa -= falta; }
+    let extra = 0; while (bolsa >= C.meta) { bolsa -= C.meta; extra++; }
+    bonos += extra; nB += bonos;
+    out.push({m, actual: m === ymHoy, arr, excl, vA, lic, vL, venta, falta, bolsaIni, uso, cumple, extra, bonos, monto: bonos * C.bono, bolsa, puedeUsar: venta < C.meta && bolsaIni >= falta});
+  }
+  return {C, M: out, nB, total: nB * C.bono};
+}
+function bonoHTML() {
+  if (!BONO) return '';
+  const {C, M, total} = bonoCalc(), A = M[M.length - 1] || {venta: 0, falta: C.meta, bolsa: 0}, pc = Math.min(100, Math.round(A.venta / C.meta * 100));
+  const anio = hoyU().slice(0, 4), totAnio = M.filter(x => x.m.startsWith(anio)).reduce((t, x) => t + x.monto, 0);
+  return `<details class="card" id="bnDet" style="margin-top:12px" ${BN_OPEN ? 'open' : ''}><summary style="cursor:pointer"><b>🎯 Mi gestión y bono · meta ${clp(C.meta)} al mes</b> <span class="cap">· solo usted lo ve · ${esc(mesTxt(A.m || hoyU().slice(0, 7)))}: ${clp(A.venta)} (${pc}%)</span></summary>
+    ${BONO_SQL ? `<div class="cap" style="color:#b3261e;margin-top:6px">Para sumar la maquinaria de las licitaciones, ejecute 44_bono_y_ajuste_interco.sql en Supabase.</div>` : ''}
+    <div class="cap" style="margin:6px 0 8px">Venta neta de maquinaria del mes = <b>arriendos a externos</b> (la misma venta del cuadro resumen) + <b>parte de maquinaria de las licitaciones adjudicadas</b> en el mes (campo "🚜 Monto de maquinaria" en Gestión). Cada meta cumplida = ${clp(C.bono)}. Lo que sobra va a la <b>bolsa</b>; cuando la bolsa junta otra meta, se gana otro bono. Usar la bolsa en un mes bajo lo decide usted (casilla en la tabla).</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">Venta ${esc(mesTxt(A.m || hoyU().slice(0, 7)))}</div><div style="font-size:18px;font-weight:700">${clp(A.venta)}</div><div style="height:8px;background:#e8eef7;border-radius:4px;margin-top:4px"><div style="width:${pc}%;height:100%;background:${pc >= 100 ? '#1e8e3e' : '#0b5cad'};border-radius:4px"></div></div></div>
+      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">${A.venta >= C.meta ? '✅ Meta cumplida · sobran' : '⏳ Faltan para la meta'}</div><div style="font-size:18px;font-weight:700;color:${A.venta >= C.meta ? '#1e8e3e' : '#b3261e'}">${clp(Math.abs(A.venta - C.meta))}</div></div>
+      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">💰 Bolsa acumulada</div><div style="font-size:18px;font-weight:700">${clp(A.bolsa)}</div><div class="cap">le faltan ${clp(Math.max(0, C.meta - A.bolsa))} para un bono extra</div></div>
+      <div class="kpi" style="flex:1;min-width:170px"><div class="cap">🏆 Bonos ganados ${anio}</div><div style="font-size:18px;font-weight:700;color:#1e8e3e">${clp(totAnio)}</div><div class="cap">desde ${esc(mesCorto(C.inicio))}: ${clp(total)}</div></div></div>
+    <div class="tblwrap"><table><thead><tr><th>Mes</th><th class="n">Arriendos externos</th><th class="n">Licitaciones (maquinaria)</th><th class="n">Venta total</th><th>Meta</th><th class="n">Bolsa</th><th class="n">Bono</th><th></th></tr></thead><tbody>
+    ${M.slice().reverse().map(x => `<tr><td><b>${esc(mesCorto(x.m))}</b>${x.actual ? '<div class="cap">en curso</div>' : ''}</td><td class="n">${clp(x.vA)}</td><td class="n">${x.vL ? clp(x.vL) + `<div class="cap">${x.lic.length} adjudicada(s)</div>` : '—'}</td><td class="n"><b>${clp(x.venta)}</b></td>
+      <td>${x.venta >= C.meta ? '✅ cumplida' : x.uso ? `✅ con bolsa (${clp(x.uso)})` : `❌ faltan ${clp(x.falta)}`}${x.venta < C.meta && (x.puedeUsar || (C.usar || {})[x.m]) ? `<label class="cap" style="display:block"><input type="checkbox" data-bnu="${x.m}" ${(C.usar || {})[x.m] ? 'checked' : ''} style="width:auto"> usar bolsa</label>` : ''}</td>
+      <td class="n">${clp(x.bolsa)}${x.extra ? `<div class="cap" style="color:#1e8e3e">+${x.extra} bono extra</div>` : ''}</td><td class="n" style="color:${x.monto ? '#1e8e3e' : 'inherit'}"><b>${x.monto ? clp(x.monto) : '—'}</b></td><td><button class="sm" data-bnv="${x.m}">ver</button></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="sm" id="bnXls">⬇ Excel</button>
+      <span class="cap">Desde <input id="bnIni" value="${esc(C.inicio)}" style="width:80px;padding:2px 4px"> · Meta $ <input id="bnMeta" value="${C.meta}" style="width:110px;padding:2px 4px"> · Bono $ <input id="bnBono" value="${C.bono}" style="width:90px;padding:2px 4px"> · <label><input type="checkbox" id="bnSrv" ${C.servicios ? 'checked' : ''} style="width:auto"> incluir servicios</label></span><button class="sm" id="bnCfg">Guardar</button></div></details>`;
+}
+function renderBono() { const b = $('bnBox'); if (b) { if ($('bnDet')) BN_OPEN = $('bnDet').open; b.innerHTML = bonoHTML(); } }
+async function bonoGuardar() {
+  try { await api('ajustes?on_conflict=clave', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({clave: 'bono_cfg', valor: JSON.stringify(BONO)})}); }
+  catch (e) { alert(e.message === 'SESSION' ? 'Su sesión expiró.' : 'No se pudo guardar: ' + e.message); }
+  BN_OPEN = true; renderBono();
+}
+function bonoDetalle(m) {
+  const {C, M} = bonoCalc(), x = M.find(y => y.m === m); if (!x) return;
+  $('mTitle').textContent = `🎯 Venta de maquinaria · ${mesTxt(m)}`;
+  $('mBody').innerHTML = `<h3 style="font-size:14px;margin:0 0 4px">Arriendos a externos (${clp(x.vA)})</h3><div class="cap" style="margin-bottom:4px">Desmarque un arriendo si no corresponde a su meta (por ejemplo, si ya se contó dentro de una licitación).</div>
+    <div class="tblwrap"><table><thead><tr><th></th><th>Equipo</th><th>Mandante</th><th class="n">Venta del mes</th></tr></thead><tbody>${x.arr.sort((a, b) => b.v - a.v).map(a => `<tr${x.excl.has(a.E.x.id) ? ' style="opacity:.5"' : ''}><td><input type="checkbox" data-bne="${esc(a.E.x.id)}" ${x.excl.has(a.E.x.id) ? '' : 'checked'} style="width:auto"></td><td>${esc(a.E.x.eq || '')}${a.E.serv ? ' <span class="cap">(servicio)</span>' : ''}</td><td>${esc(a.E.x.mand || '')}</td><td class="n">${clp(a.v)}</td></tr>`).join('') || '<tr><td colspan="4" class="cap">Sin arriendos con venta este mes.</td></tr>'}</tbody></table></div>
+    <h3 style="font-size:14px;margin:12px 0 4px">Licitaciones adjudicadas en el mes · parte de maquinaria (${clp(x.vL)})</h3>
+    <div class="tblwrap"><table><thead><tr><th>Código</th><th>Mandante</th><th>Proyecto</th><th>Adjudicada</th><th class="n">Maquinaria</th></tr></thead><tbody>${x.lic.map(l => `<tr><td>${esc(l.codigo || '')}</td><td>${esc(l.mandante || '')}</td><td>${esc((l.proyecto || '').slice(0, 70))}</td><td>${pF(l.fecha_adjudicacion)}</td><td class="n">${clp(+l.monto_maquinaria)}</td></tr>`).join('') || '<tr><td colspan="5" class="cap">Ninguna. Anote el "🚜 Monto de maquinaria" en la licitación (Gestión) y márquela adjudicada con su fecha.</td></tr>'}</tbody></table></div>
+    <p class="cap">Total del mes: <b>${clp(x.venta)}</b> · meta ${clp(C.meta)} · ${x.cumple ? 'cumplida' : 'faltan ' + clp(x.falta)}.</p>`;
+  $('modal').hidden = false;
+}
+document.addEventListener('click', e => {
+  const b = $('bnBox'); if (!b || !e.target) return;
+  if (b.contains(e.target)) { const v = e.target.closest('[data-bnv]'); if (v) return bonoDetalle(v.dataset.bnv);
+    if (e.target.id === 'bnCfg') { const n = id => Math.round(+(val(id) || '').replace(/[^\d]/g, '')) || 0; const ini = (val('bnIni') || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(ini)) return alert('Escriba el mes de inicio como AAAA-MM.');
+      Object.assign(BONO, {inicio: ini, meta: n('bnMeta') || 350000000, bono: n('bnBono') || 2000000, servicios: $('bnSrv').checked}); return bonoGuardar(); }
+    if (e.target.id === 'bnXls') return bonoExcel(); }
+});
+document.addEventListener('change', e => {
+  if (!e.target || !BONO) return;
+  const u = e.target.closest && e.target.closest('[data-bnu]'); if (u) { BONO.usar = BONO.usar || {}; if (u.checked) BONO.usar[u.dataset.bnu] = true; else delete BONO.usar[u.dataset.bnu]; return bonoGuardar(); }
+  const x = e.target.closest && e.target.closest('[data-bne]'); if (x) { const s2 = new Set(BONO.excl || []); x.checked ? s2.delete(x.dataset.bne) : s2.add(x.dataset.bne); BONO.excl = [...s2];
+    const m = ($('mTitle').textContent.split('·')[1] || '').trim(); bonoGuardar().then(() => { const mm = bonoCalc().M.find(y => mesTxt(y.m) === m); if (mm) bonoDetalle(mm.m); }); }
+});
+function bonoExcel() {
+  const {C, M} = bonoCalc();
+  const res = {nombre: 'Bono por mes', cols: [{t: 'Mes', w: 12}, {t: 'Arriendos externos $', w: 18}, {t: 'Licitaciones maquinaria $', w: 20}, {t: 'Venta total $', w: 16}, {t: 'Meta $', w: 14}, {t: 'Cumple', w: 16}, {t: 'Uso de bolsa $', w: 14}, {t: 'Bolsa al cierre $', w: 16}, {t: 'Bonos (n°)', w: 10}, {t: 'Bono $', w: 12}],
+    filas: M.map(x => [x.m, Math.round(x.vA), Math.round(x.vL), Math.round(x.venta), C.meta, x.venta >= C.meta ? 'Sí' : x.uso ? 'Sí, con bolsa' : 'No', Math.round(x.uso), Math.round(x.bolsa), x.bonos, x.monto])};
+  const det = {nombre: 'Detalle', cols: [{t: 'Mes', w: 10}, {t: 'Origen', w: 14}, {t: 'Equipo / código', w: 34}, {t: 'Mandante', w: 28}, {t: 'Monto $', w: 16}, {t: 'Cuenta', w: 8}],
+    filas: M.flatMap(x => [...x.arr.map(a => [x.m, 'Arriendo', a.E.x.eq || '', a.E.x.mand || '', Math.round(a.v), x.excl.has(a.E.x.id) ? 'No' : 'Sí']), ...x.lic.map(l => [x.m, 'Licitación', l.codigo || '', l.mandante || '', Math.round(+l.monto_maquinaria), 'Sí'])])};
+  const blob = xlsxLibro([res, det]), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Mi gestión y bono ${hoyU()}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+}
+
 /* ===== USO INTERNO DE MAQUINARIA VALORIZADO (InterCo): máquinas propias en contratos de Terracop, a $/HM sin operador ===== */
-let IC = null, IC_B = null, IC_OPEN = false, IC_ED = false, IC_SQL = false, IC_MAP = [];
+let IC = null, IC_B = null, IC_OPEN = false, IC_ED = false, IC_SQL = false, IC_MAP = [], IC_ERR = '';
 const IC_HM = 180, IC_UUNN = ['Proyectos', 'Transportes', 'Maestranza'];
 function icFilas(ym) {
   if (!Array.isArray(IC) || !IC_B) return null;
@@ -1449,7 +1528,7 @@ function icFilas(ym) {
 function icHTML(ym) {
   const F = icFilas(ym);
   if (!IC_ED) return ADMIN && IC_SQL ? `<div class="card" style="margin-top:12px"><b>🔁 Uso interno de maquinaria (InterCo)</b><div class="cap">Para activarlo, ejecute <b>43_interco_maquinaria.sql</b> en Supabase.</div></div>` : '';
-  if (F == null) return '';
+  if (F == null) return `<div class="card" style="margin-top:12px"><b>🔁 Uso interno de maquinaria (InterCo)</b><div class="cap" style="color:#b3261e">No se pudieron leer los datos del InterCo.${esc(IC_ERR)} Ejecute 43 y 44 en Supabase y recargue.</div></div>`;
   const V = F.filter(x => x.incluir), X = F.filter(x => !x.incluir), tot = V.reduce((t, x) => t + x.total, 0);
   const porU = {}; V.forEach(x => { porU[x.uunn] = (porU[x.uunn] || 0) + x.total; });
   const porD = {}; V.forEach(x => { porD[x.destino || '—'] = (porD[x.destino || '—'] || 0) + x.total; });
@@ -1772,7 +1851,12 @@ async function loadLive() {
     try { THIST = await api('taller_historial?select=*&order=f_entrada.desc'); } catch (e) { if (e.message === 'SESSION') throw e; THIST = null; }
     try { TREF = await api('tarifas_referencia?select=*'); } catch (e) { if (e.message === 'SESSION') throw e; TREF = null; }
     try { IC_ED = !!(await api('rpc/interco_editor', {method: 'POST', body: '{}'})); } catch (e) { if (e.message === 'SESSION') throw e; IC_ED = false; IC_SQL = true; }
-    if (IC_ED) try { IC = await api('interco?select=*'); IC_B = await api('rpc/interco_base', {method: 'POST', body: '{}'}); IC_MAP = await api('interco_mapeo?select=*') || []; } catch (e) { if (e.message === 'SESSION') throw e; IC = null; IC_B = null; }
+    if (IC_ED) { IC_ERR = '';
+      try { IC = await api('interco?select=*') || []; } catch (e) { if (e.message === 'SESSION') throw e; IC = null; IC_ERR += ' interco: ' + e.message; }
+      try { IC_B = await api('rpc/interco_base', {method: 'POST', body: '{}'}); } catch (e) { if (e.message === 'SESSION') throw e; IC_B = {flota: [], horas: []}; IC_ERR += ' tarifas: ' + e.message; }
+      try { IC_MAP = await api('interco_mapeo?select=*') || []; } catch (e) { if (e.message === 'SESSION') throw e; IC_MAP = []; } }
+    if (ADMIN) { try { const c = await api("ajustes?clave=eq.bono_cfg&select=valor"); BONO = Object.assign(bonoDef(), c && c[0] ? JSON.parse(c[0].valor || '{}') : {}); } catch (e) { if (e.message === 'SESSION') throw e; BONO = bonoDef(); }
+      try { LICB = await api('licitaciones?select=id,codigo,mandante,proyecto,estado,fecha_adjudicacion,monto_maquinaria&monto_maquinaria=gt.0') || []; BONO_SQL = false; } catch (e) { if (e.message === 'SESSION') throw e; LICB = []; BONO_SQL = true; } }
     try { await api('rpc/registrar_incumplimientos', {method: 'POST', body: '{}'}); INC = await api('lic_incumplimientos?select=*&order=fecha_limite.desc,id.desc'); } catch (e) { if (e.message === 'SESSION') throw e; INC = null; }
     try { renderGestion(); } catch (e) {}
     try { renderTaller(); } catch (e) { console.error(e); }
