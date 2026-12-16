@@ -1478,7 +1478,7 @@ function renderMisVentas() {
   sec.hidden = !MISV; if ($('dash')) $('dash').hidden = MISV || !LIVE; if ($('msg') && MISV) $('msg').innerHTML = ''; if (MISV && $('empty')) $('empty').hidden = true;
   if (MISV) { BN_OPEN = true; sec.innerHTML = `<h2 class="sectit" style="margin-top:8px">💼 Mis ventas · gestión comercial de maquinaria</h2><div class="cap" style="margin-bottom:6px">Sección personal: solo la ve su cuenta de administrador.</div><div id="bnBox">${(() => { try { return bonoHTML(); } catch (e) { console.error(e); return ''; } })()}</div>`; try { markSel(); } catch (e) {} }
 }
-document.addEventListener('click', e => { if (e.target && e.target.id === 'misBtn') { MISV = !MISV; renderMisVentas(); window.scrollTo(0, 0); } });
+document.addEventListener('click', e => { if (e.target && e.target.id === 'misBtn') { MISV = !MISV; try { history.replaceState(null, '', MISV ? '#misventas' : location.pathname + location.search); } catch (er) {} renderMisVentas(); window.scrollTo(0, 0); } });
 function renderBono() { const b = $('bnBox'); if (b) { if ($('bnDet')) BN_OPEN = $('bnDet').open; b.innerHTML = bonoHTML(); try { markSel(); } catch (e) {} } }
 async function bonoGuardar() {
   try { if (!BREG_SQL) await api('bono_registro?on_conflict=mes', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({mes: 'config', datos: BONO})});
@@ -1899,6 +1899,7 @@ async function loadLive() {
     try { renderGestion(); } catch (e) {}
     try { renderTaller(); } catch (e) { console.error(e); }
     try { renderResumen(); } catch (e) {}
+    if (location.hash === '#misventas' && ADMIN) MISV = true;
     try { renderMisVentas(); } catch (e) { console.error(e); }
     if ($('msg').textContent === 'Cargando datos…') $('msg').innerHTML = '';
     return true;
