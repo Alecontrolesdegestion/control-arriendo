@@ -1575,7 +1575,7 @@ function icFilas(ym) {
   return Object.values(M).map(o => { const g = o.g || {}, h = hrs[o.clave];
     const hm = g.hm != null ? +g.hm : h && +h.hrs ? +h.hrs : IC_HM, hmFu = g.hm != null ? (/^Consolidado/.test(g.nota || '') ? g.nota.replace(/^Consolidado[^·]*·\s*/, 'consolidado · ') : 'ingresado') : h && +h.hrs ? `horómetro (${h.n} reg.)` : 'mínimo mensual';
     const t = g.tarifa_hm != null ? +g.tarifa_hm : tar[o.clave] || 0;
-    const ter = /arriendo|tercero/i.test(prop[o.clave] || '');   // máquina arrendada a terceros: nunca se valoriza
+    const ter = /arriendo|tercero/i.test(prop[o.clave] || '') && g.tarifa_hm == null;   // arrendada a terceros: no se cuenta, salvo que se le ingrese un $/HM y se guarde con 💾
     const sinCons = !o.g && icMismoContrato(o.destino, consD);   // ese contrato ya cargó su consolidado y esta máquina no aparece en él (no se le pone el mínimo de 180 HM)
     // Proyección al cierre del mes: solo horas del consolidado con corte antes de fin de mes, y solo equipos que hoy siguen en el contrato (en operación según la app)
     const cons = g.hm != null && /^Consolidado/.test(g.nota || ''), mc = cons ? String(g.nota).match(/datos al (\d{2})-(\d{2})/) : null;
@@ -1601,7 +1601,7 @@ function icHTML(ym) {
   const porD = {}; V.forEach(x => { porD[x.destino || '—'] = (porD[x.destino || '—'] || 0) + x.total; });
   const ext = equiposRes().filter(E => !E.serv).reduce((t, E) => t + ventaMes(E, ym), 0);
   const ed = IC_ED, inp = (k, x, v, w) => `<input data-ic="${k}" data-icc="${esc(x.clave)}" value="${v == null ? '' : esc(typeof v === 'number' ? String(v).replace('.', ',') : String(v))}" style="width:${w}px;padding:3px 5px">`;
-  const fila = x => `<tr${x.incluir ? '' : ' style="opacity:.55"'}><td><b>${esc(x.equipo || x.clave)}</b><div class="cap">${esc(x.pat || x.clave)}${x.fuente === 'servicio' ? ' · servicio' : x.fuente === 'manual' ? ' · agregado a mano' : ''}${x.ter ? ' · arrendada a terceros: no se cuenta' : ''}${x.sinCons ? ' · sin horas en el consolidado de este contrato' : ''}</div>${x.dup ? `<div class="cap" style="color:#b3261e">⚠ También suma venta como arriendo a ${esc(x.dup)}: revise que no se cuente dos veces.</div>` : ''}</td>
+  const fila = x => `<tr${x.incluir ? '' : ' style="opacity:.55"'}><td><b>${esc(x.equipo || x.clave)}</b><div class="cap">${esc(x.pat || x.clave)}${x.fuente === 'servicio' ? ' · servicio' : x.fuente === 'manual' ? ' · agregado a mano' : ''}${x.ter ? ' · arrendada a terceros: no se cuenta (para contarla, escriba su $/HM y presione 💾)' : ''}${x.sinCons ? ' · sin horas en el consolidado de este contrato' : ''}</div>${x.dup ? `<div class="cap" style="color:#b3261e">⚠ También suma venta como arriendo a ${esc(x.dup)}: revise que no se cuente dos veces.</div>` : ''}</td>
     <td>${ed ? inp('destino', x, x.destino, 150) : esc(x.destino || '—')}</td>
     <td>${ed ? `<select data-ic="uunn" data-icc="${esc(x.clave)}" style="width:auto;padding:3px">${IC_UUNN.map(u => `<option ${u === x.uunn ? 'selected' : ''}>${u}</option>`).join('')}</select>` : esc(x.uunn)}</td>
     <td class="n">${ed ? inp('hm', x, x.hm, 70) : nfx(x.hm)}<div class="cap">${x.hmFu}</div></td>
@@ -1657,7 +1657,7 @@ async function icGuardar(ym, clave, cambios) {
   const leer = k => { const el = document.querySelector(`[data-ic="${k}"][data-icc="${CSS.escape(clave)}"]`); return el ? el.value : undefined; };
   const n = v => { if (v === undefined) return undefined; const t = String(v).replace(/\./g, '').replace(',', '.').trim(); return t === '' ? null : +t; };
   const hmIn = n(leer('hm')), tIn = n(leer('tarifa_hm'));
-  const o = {mes: ym, clave, equipo: x.equipo || null, destino: (leer('destino') ?? x.destino) || null, uunn: leer('uunn') || x.uunn || 'Proyectos', incluir: x.incluir !== false,
+  const o = {mes: ym, clave, equipo: x.equipo || null, destino: (leer('destino') ?? x.destino) || null, uunn: leer('uunn') || x.uunn || 'Proyectos', incluir: x.ter && tIn > 0 ? true : x.incluir !== false,
     hm: hmIn === undefined ? (x.g ? x.g.hm ?? null : null) : hmIn == null || hmIn === x.hmAuto ? null : hmIn,
     tarifa_hm: tIn === undefined ? (x.g ? x.g.tarifa_hm ?? null : null) : tIn == null || tIn === x.tAuto ? null : tIn, ...cambios};
   try { await api('interco?on_conflict=mes,clave', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify(o)}); IC = await api('interco?select=*') || []; IC_OPEN = true; renderIC(); }
