@@ -1586,6 +1586,21 @@ function icFilas(ym) {
       corte, dMes, proy, media: corte ? hm / corte : null, hmProy, totalProy: Math.round(hmProy * t), proyFu}; })
     .sort((a, b) => (a.destino || '').localeCompare(b.destino || '') || (a.equipo || '').localeCompare(b.equipo || ''));
 }
+function icExtSin(ym) {   // venta externa valorizada sin operador: arriendos con operador a la tarifa de lista sin operador; los sin operador con su valor real
+  const dMes = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate(), m1 = ym + '-01', m2 = ym + '-' + String(dMes).padStart(2, '0');
+  const ARR = {}; ((IC_B && IC_B.arr) || []).forEach(a => { ARR[String(a.id)] = a.op; });
+  const FL = {}; ((IC_B && IC_B.flota) || []).forEach(f => { if (f.pat) FL[f.pat] = f; });
+  const dias = E => { let d = 0; E.tr.forEach(r => { const a = r.d1 > m1 ? r.d1 : m1, b = r.d2 && r.d2 < m2 ? r.d2 : m2; if (b >= a) d += Math.round((new Date(b) - new Date(a)) / 864e5) + 1; }); return Math.min(d, dMes); };
+  const R = equiposRes().filter(E => !E.serv).map(E => ({E, v: ventaMes(E, ym)})).filter(a => a.v > 0.5).sort((a, b) => b.v - a.v).map(a => {
+    const op = ARR[String(a.E.x.id)], f = FL[ocN(a.E.x.pat)];
+    if (op === false) return {...a, sin: a.v, met: 'arriendo sin operador: valor real'};
+    if (op == null) return {...a, sin: null, met: (IC_B && IC_B.arr) ? 'sin dato de operador' : 'falta ejecutar el SQL 49'};
+    if (!f || !+f.tl) return {...a, sin: null, met: 'con operador, sin tarifa sin operador en la flota'};
+    const mens = String(f.uc || '').toLowerCase() === 'mes' ? +f.tl : +f.tl * IC_HM, d = dias(a.E);
+    return {...a, sin: Math.round(mens * d / dMes), met: `con operador → ${d} de ${dMes} días × ${clp(mens)}/mes sin operador (${String(f.uc || '').toLowerCase() === 'mes' ? 'lista mensual' : IC_HM + ' HM × ' + clp(+f.tl)})`};
+  });
+  return {R, tot: R.reduce((t, a) => t + (a.sin || 0), 0), falta: R.filter(a => a.sin == null).length};
+}
 function icHTML(ym) {
   const F = icFilas(ym);
   if (!IC_ED) return ADMIN && IC_SQL ? `<div class="card" style="margin-top:12px"><b>🔁 Uso interno de maquinaria (InterCo)</b><div class="cap">Para activarlo, ejecute <b>43_interco_maquinaria.sql</b> en Supabase.</div></div>` : '';
@@ -1599,7 +1614,7 @@ function icHTML(ym) {
   V.filter(x => x.fuente === 'servicio').forEach(sv => { const m = V.find(y => y !== sv && y.fuente === 'manual' && w1(y.destino) && w1(y.destino) === w1(sv.destino) && w1(y.equipo).slice(0, 5) === w1(sv.equipo).slice(0, 5)); if (m) dups.push([sv, m]); });
   const porU = {}; V.forEach(x => { porU[x.uunn] = (porU[x.uunn] || 0) + x.total; });
   const porD = {}; V.forEach(x => { porD[x.destino || '—'] = (porD[x.destino || '—'] || 0) + x.total; });
-  const ext = equiposRes().filter(E => !E.serv).reduce((t, E) => t + ventaMes(E, ym), 0);
+  const ext = equiposRes().filter(E => !E.serv).reduce((t, E) => t + ventaMes(E, ym), 0), XS = icExtSin(ym);
   const ed = IC_ED, inp = (k, x, v, w) => `<input data-ic="${k}" data-icc="${esc(x.clave)}" value="${v == null ? '' : esc(typeof v === 'number' ? String(v).replace('.', ',') : String(v))}" style="width:${w}px;padding:3px 5px">`;
   const fila = x => `<tr${x.incluir ? '' : ' style="opacity:.55"'}><td><b>${esc(x.equipo || x.clave)}</b><div class="cap">${esc(x.pat || x.clave)}${x.fuente === 'servicio' ? ' · servicio' : x.fuente === 'manual' ? ' · agregado a mano' : ''}${x.ter ? ' · arrendada a terceros: no se cuenta (para contarla, escriba su $/HM y presione 💾)' : ''}${x.sinCons ? ' · sin horas en el consolidado de este contrato' : ''}</div>${x.dup ? `<div class="cap" style="color:#b3261e">⚠ También suma venta como arriendo a ${esc(x.dup)}: revise que no se cuente dos veces.</div>` : ''}</td>
     <td>${ed ? inp('destino', x, x.destino, 150) : esc(x.destino || '—')}</td>
@@ -1614,10 +1629,11 @@ function icHTML(ym) {
   return `<details class="card" id="icDet" style="margin-top:12px" ${IC_OPEN ? 'open' : ''}><summary style="cursor:pointer"><b>🔁 Maquinaria en contratos propios, valorizada sin operador (InterCo) · ${esc(mesTxt(ym))}</b> <span class="cap">· ${V.length} equipo(s) · real ${clp(tot)} · proyectado ${clp(totP)}</span></summary>
     <div class="cap" style="margin:6px 0 8px">Máquinas de Terracop que trabajan en contratos propios (FG Cover, calicatas, etc.). Cada una se valoriza como si Maquinarias se la arrendara al contrato <b>sin operador</b>: horas máquina del mes × $/HM de lista sin operador. Es solo para reportes: es <b>ingreso de UUNN Maquinarias</b> y <b>costo de la UUNN que la usa</b>; en la empresa se anula. Horas: las del horómetro si están registradas; si no, el mínimo de ${IC_HM} HM del mes.</div>
     <div class="kpis" style="margin:0 0 8px;display:flex;gap:10px;flex-wrap:wrap">
-      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🟢 Venta externa de maquinaria (arriendos)</div><div style="font-size:18px;font-weight:700">${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</div><div class="cap noprint"><a href="#" data-icr="ext">🔎 ver detalle</a></div></div>
-      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🔁 InterCo real ${esc(cTxt)}</div><div style="font-size:18px;font-weight:700;color:#6a1b9a">${AMS('ic:tot:' + ym, 'InterCo real · ' + mesTxt(ym), tot)}</div><div class="cap noprint"><a href="#" data-icr="ic">🔎 ver detalle</a></div></div>
-      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">📈 InterCo proyectado al cierre del mes</div><div style="font-size:18px;font-weight:700;color:#6a1b9a">${AMS('ic:proy:' + ym, 'InterCo proyectado · ' + mesTxt(ym), totP)}</div><div class="cap">real ${clp(tot)} + proyección días restantes ${AMS('ic:rest:' + ym, 'Proyección días restantes · ' + mesTxt(ym), totP - tot)}</div><div class="cap noprint"><a href="#" data-icr="ic">🔎 ver detalle</a></div></div>
-      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🚜 Total generado por la maquinaria (con InterCo proyectado)</div><div style="font-size:18px;font-weight:700">${AMS('ic:gen:' + ym, 'Total generado maquinaria (proyectado) · ' + mesTxt(ym), ext + totP)}</div><div class="cap">con InterCo real a la fecha: ${AMS('ic:genr:' + ym, 'Total generado maquinaria (real) · ' + mesTxt(ym), ext + tot)}</div><div class="cap noprint"><a href="#" data-icr="gen">🔎 ver detalle</a></div></div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🟢 Venta externa real (arriendos con y sin operador, como se cobran)</div><div style="font-size:18px;font-weight:700">${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</div><div class="cap noprint"><a href="#" data-icr="ext">🔎 ver detalle</a></div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🟩 Venta externa valorizada sin operador</div><div style="font-size:18px;font-weight:700">${AMS('ic:exs:' + ym, 'Venta externa sin operador · ' + mesTxt(ym), XS.tot)}</div>${XS.falta ? `<div class="cap" style="color:#b3261e">${XS.falta} arriendo(s) sin dato: no se suman</div>` : ''}<div class="cap noprint"><a href="#" data-icr="exs">🔎 ver detalle</a></div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🔁 InterCo real ${esc(cTxt)} · sin operador</div><div style="font-size:18px;font-weight:700;color:#6a1b9a">${AMS('ic:tot:' + ym, 'InterCo real · ' + mesTxt(ym), tot)}</div><div class="cap noprint"><a href="#" data-icr="ic">🔎 ver detalle</a></div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">📈 InterCo proyectado al cierre del mes · sin operador</div><div style="font-size:18px;font-weight:700;color:#6a1b9a">${AMS('ic:proy:' + ym, 'InterCo proyectado · ' + mesTxt(ym), totP)}</div><div class="cap">real ${clp(tot)} + proyección días restantes ${AMS('ic:rest:' + ym, 'Proyección días restantes · ' + mesTxt(ym), totP - tot)}</div><div class="cap noprint"><a href="#" data-icr="ic">🔎 ver detalle</a></div></div>
+      <div class="kpi" style="flex:1;min-width:180px"><div class="cap">🚜 Total generado por la maquinaria (con InterCo proyectado)</div><div style="font-size:18px;font-weight:700">${AMS('ic:gen:' + ym, 'Total generado maquinaria (proyectado) · ' + mesTxt(ym), ext + totP)}</div><div class="cap">con InterCo real a la fecha: ${AMS('ic:genr:' + ym, 'Total generado maquinaria (real) · ' + mesTxt(ym), ext + tot)}</div><div class="cap">todo sin operador (venta externa sin operador + InterCo proyectado): ${AMS('ic:gens:' + ym, 'Total generado sin operador · ' + mesTxt(ym), XS.tot + totP)}</div><div class="cap noprint"><a href="#" data-icr="gen">🔎 ver detalle</a></div></div></div>
     ${dups.length ? `<div class="cap" style="color:#b3261e;margin:0 0 6px">⚠ Posible duplicado: ${dups.map(a => esc(a[0].equipo || a[0].clave) + ' aparece ' + a.length + ' veces').join(' · ')}. Revise y quite la fila que sobra con ✕.</div>` : ''}
     <div class="cap" style="margin:0 0 6px">Proyección: media de HM por día del consolidado (HM reales ÷ días con datos) × días del mes. Solo se proyectan los equipos que hoy siguen en el contrato; los demás quedan con sus horas reales.</div>
     <div class="tblwrap"><table><thead><tr><th>Equipo</th><th>Contrato / faena</th><th>UUNN que lo usa</th><th class="n">HM reales</th><th class="n">$/HM sin operador</th><th class="n">Valor real</th><th class="n">Media HM/día</th><th class="n">Proyectado al cierre</th>${ed ? '<th></th>' : ''}</tr></thead>
@@ -1640,16 +1656,25 @@ function icResumen(tipo, ym) {   // detalle de cada indicador del InterCo; todos
     `<tr><td colspan="2"><b>Total venta externa</b></td><td class="n"><b>${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</b></td></tr>`);
   const tIc = () => tb(['Equipo', 'Contrato / faena', 'HM reales', 'Valor real', 'Proyectado al cierre'], V.map(x => `<tr><td><b>${esc(x.equipo || x.clave)}</b><div class="cap">${esc(x.hmFu)}</div></td><td class="n">${esc(x.destino || '—')}</td><td class="n">${nfx(x.hm)}</td><td class="n">${AMS('ic:' + ym + ':' + x.clave, (x.equipo || x.clave) + ' · InterCo ' + mesCorto(ym), x.total)}</td><td class="n">${AMS('icp:' + ym + ':' + x.clave, (x.equipo || x.clave) + ' · proyectado ' + mesCorto(ym), x.totalProy)}<div class="cap">${esc(x.proyFu)}</div></td></tr>`),
     `<tr><td colspan="3"><b>Total InterCo</b></td><td class="n"><b>${AMS('ic:tot:' + ym, 'InterCo real · ' + mesTxt(ym), tot)}</b></td><td class="n"><b>${AMS('ic:proy:' + ym, 'InterCo proyectado · ' + mesTxt(ym), totP)}</b></td></tr>`);
+  const XS = icExtSin(ym);
+  const tExs = () => tb(['Equipo', 'Mandante', 'Valor real del mes', 'Valor sin operador'], XS.R.map(a => `<tr><td><b>${esc(a.E.x.eq || a.E.nom)}</b><div class="cap">${esc(a.E.x.pat || '')}</div></td><td class="n">${esc(a.E.x.mand || '')}</td><td class="n">${AMS('icx:' + ym + ':' + a.E.x.id, (a.E.x.eq || a.E.nom) + ' · ' + mesCorto(ym), a.v)}</td><td class="n">${a.sin != null ? AMS('icxs:' + ym + ':' + a.E.x.id, (a.E.x.eq || a.E.nom) + ' · sin operador ' + mesCorto(ym), a.sin) : '<span style="color:#b3261e">sin dato</span>'}<div class="cap">${esc(a.met)}</div></td></tr>`),
+    `<tr><td colspan="2"><b>Total</b></td><td class="n"><b>${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</b></td><td class="n"><b>${AMS('ic:exs:' + ym, 'Venta externa sin operador · ' + mesTxt(ym), XS.tot)}</b></td></tr>`);
   const nota = '<p class="cap">Venta externa = arriendos a clientes externos, repartida por los días del mes (vista de control, no es la venta para la meta de ventas). Pinche cualquier monto para sumarlo en la calculadora.</p>';
   let tit = '', html = '';
   if (tipo === 'ext') { tit = `🟢 Venta externa de maquinaria · ${mesTxt(ym)}`; html = tExt() + nota; }
+  else if (tipo === 'exs') { tit = `🟩 Venta externa valorizada sin operador · ${mesTxt(ym)}`; html = tExs() + '<p class="cap">Arriendos con operador: días en arriendo del mes ÷ días del mes × valor mensual sin operador de la lista de la flota (' + IC_HM + ' HM × $/HM, o la tarifa mensual). Arriendos sin operador: su valor real. Sirve para comparar con el InterCo, que también va sin operador.</p>'; }
   else if (tipo === 'ic') { tit = `🔁 InterCo · ${mesTxt(ym)}`; html = tIc() + '<p class="cap">Valor real = HM del consolidado (o ingresadas) × $/HM sin operador. Proyectado = media HM/día × días del mes, solo equipos que hoy siguen en el contrato.</p>'; }
   else { tit = `🚜 Total generado por la maquinaria · ${mesTxt(ym)}`;
     html = tb(['Concepto', 'Con InterCo real', 'Con InterCo proyectado'], [
       `<tr><td>Venta externa (arriendos)</td><td class="n">${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</td><td class="n">${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</td></tr>`,
       `<tr><td>Uso interno valorizado (InterCo)</td><td class="n">${AMS('ic:tot:' + ym, 'InterCo real · ' + mesTxt(ym), tot)}</td><td class="n">${AMS('ic:proy:' + ym, 'InterCo proyectado · ' + mesTxt(ym), totP)}</td></tr>`],
       `<tr><td><b>Total generado</b></td><td class="n"><b>${AMS('ic:genr:' + ym, 'Total generado maquinaria (real) · ' + mesTxt(ym), ext + tot)}</b></td><td class="n"><b>${AMS('ic:gen:' + ym, 'Total generado maquinaria (proyectado) · ' + mesTxt(ym), ext + totP)}</b></td></tr>`)
-      + '<h4 style="margin:12px 0 4px">Venta externa por equipo</h4>' + tExt() + '<h4 style="margin:12px 0 4px">InterCo por equipo</h4>' + tIc() + nota; }
+      + '<h4 style="margin:12px 0 4px">Todo sin operador (misma base que el InterCo)</h4>' + tb(['Concepto', 'Con InterCo real', 'Con InterCo proyectado'], [
+      `<tr><td>Venta externa sin operador</td><td class="n">${AMS('ic:exs:' + ym, 'Venta externa sin operador · ' + mesTxt(ym), XS.tot)}</td><td class="n">${AMS('ic:exs:' + ym, 'Venta externa sin operador · ' + mesTxt(ym), XS.tot)}</td></tr>`,
+      `<tr><td>InterCo</td><td class="n">${AMS('ic:tot:' + ym, 'InterCo real · ' + mesTxt(ym), tot)}</td><td class="n">${AMS('ic:proy:' + ym, 'InterCo proyectado · ' + mesTxt(ym), totP)}</td></tr>`],
+      `<tr><td><b>Total sin operador</b></td><td class="n"><b>${AMS('ic:gensr:' + ym, 'Total generado sin operador (real) · ' + mesTxt(ym), XS.tot + tot)}</b></td><td class="n"><b>${AMS('ic:gens:' + ym, 'Total generado sin operador · ' + mesTxt(ym), XS.tot + totP)}</b></td></tr>`)
+      + '<h4 style="margin:12px 0 4px">Venta externa con y sin operador por equipo</h4>' + tExs()
+      + '<h4 style="margin:12px 0 4px">InterCo por equipo</h4>' + tIc() + nota; }
   $('mTitle').textContent = tit; $('mBody').innerHTML = html; $('modal').hidden = false; try { markSel(); } catch (e) {}
 }
 async function icGuardar(ym, clave, cambios) {
@@ -1755,7 +1780,7 @@ document.addEventListener('click', async e => {
 
 /* --- Excel ejecutivo con fórmulas (resumen para la planilla de resultados + detalle editable) --- */
 function icExcel(ym) {
-  const F = (icFilas(ym) || []).filter(x => x.incluir), ext = Math.round(equiposRes().filter(E => !E.serv).reduce((t, E) => t + ventaMes(E, ym), 0));
+  const F = (icFilas(ym) || []).filter(x => x.incluir), ext = Math.round(equiposRes().filter(E => !E.serv).reduce((t, E) => t + ventaMes(E, ym), 0)), XS = icExtSin(ym);
   const X = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const S = {txt: 0, tit: 1, sub: 2, hd: 3, clp: 4, num: 5, inNum: 6, inClp: 7, totT: 8, totClp: 9, totNum: 10, kpiT: 11, kpiV: 12, nota: 13, neg: 14, inTxt: 16, inInt: 17, int: 18};
   const c = (ref, v, st) => v == null || v === '' ? `<c r="${ref}" s="${st || 0}"/>` : typeof v === 'number' ? `<c r="${ref}" s="${st}"><v>${v}</v></c>` : String(v).startsWith('=') ? `<c r="${ref}" s="${st}"><f>${X(String(v).slice(1))}</f></c>` : `<c r="${ref}" s="${st || 0}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
@@ -1773,7 +1798,7 @@ function icExcel(ym) {
   // Hoja 1: Resumen ejecutivo
   const U = ['Transportes', 'Maquinarias', 'Proyectos', 'Maestranza'], dests = [...new Set(F.map(x => x.destino || '—'))];
   const cortes = [...new Set(F.filter(x => x.corte).map(x => x.corte))].sort((a, b) => a - b), cTxt = cortes.length ? ` (datos al ${cortes.map(d => String(d).padStart(2, '0')).join(' y ')}-${ym.slice(5, 7)})` : '';
-  const q = 2, r0 = 18 + q;   // filas que se agregaron por la proyección
+  const q = 4, r0 = 18 + q;   // filas que se agregaron por la proyección y la venta sin operador
   const R = [row(1, [c('A1', `Uso interno de maquinaria valorizado (InterCo) · ${mesTxt(ym)}`, S.tit)], 26),
     row(2, [c('A2', 'Máquinas de Terracop en contratos propios, valorizadas a $/HM sin operador. Solo para reportes: ingreso de UUNN Maquinarias = costo de la UUNN que la usa (en EMPRESA se anula).', S.nota)]),
     row(4, [c('A4', 'Indicadores del mes', S.sub)]),
@@ -1783,6 +1808,8 @@ function icExcel(ym) {
     row(8, [c('A8', 'InterCo proyectado al cierre del mes', S.kpiT), c('B8', `=Detalle!N${dT}`, S.kpiV)], 20),
     row(9, [c('A9', 'Total generado por la maquinaria (con InterCo proyectado)', S.kpiT), c('B9', '=B5+B8', S.kpiV)], 20),
     row(10, [c('A10', 'Participación del uso interno en el total', S.kpiT), c('B10', '=IF(B9=0,0,B8/B9)', 15)], 20),
+    row(11, [c('A11', 'Venta externa valorizada sin operador' + (XS.falta ? ` (${XS.falta} arriendo(s) sin dato, no sumados)` : ''), S.kpiT), c('B11', XS.tot, S.kpiV)], 20),
+    row(12, [c('A12', 'Total generado sin operador (venta externa sin operador + InterCo proyectado)', S.kpiT), c('B12', '=B11+B8', S.kpiV)], 20),
     row(10 + q, [c('A' + (10 + q), 'Para la planilla de resultados (filas amarillas) · valores reales a la fecha', S.sub)]),
     row(11 + q, ['Concepto', 'EMPRESA', ...U.map(u => 'UUNN ' + u)].map((t, i) => c('ABCDEF'[i] + (11 + q), t, S.hd)), 20),
     row(12 + q, [c('A' + (12 + q), 'Ingresos Arrdos. Eqpos InterCo', S.txt), c('B' + (12 + q), `=SUM(C${12 + q}:F${12 + q})`, S.clp), ...U.map((u, i) => c('CDEF'[i] + (12 + q), u === 'Maquinarias' ? `=Detalle!H${dT}` : 0, S.clp))]),
