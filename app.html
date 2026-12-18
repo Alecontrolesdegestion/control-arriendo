@@ -3648,21 +3648,32 @@ function finDatos(corte) {
 const FIN_GR = {1: 'EDP por enviar al cliente', 2: 'EDP enviados, esperando aprobación o HES', 3: 'EDP aprobados o con HES, por entregar a Finanzas', 4: 'EDP entregados a Finanzas, sin N° de factura registrado en la app'};
 function vFinanzas() {
   const corte = FIN_CORTE, R = finDatos(corte), hoy = todayISO();
-  const porCli = {}; [...R.emitir, ...R.edp].forEach(r => { porCli[r.cliente || '—'] = (porCli[r.cliente || '—'] || 0) + r.monto; });
+  const porCli = {}; const pc = k => porCli[k] = porCli[k] || {g: {1: 0, 2: 0, 3: 0, 4: 0}, sin: 0, tot: 0};
+  R.edp.forEach(r => { const o = pc(r.cliente || '—'); o.g[r.grupo] += r.monto; o.tot += r.monto; });
+  R.emitir.forEach(r => { const o = pc(r.cliente || '—'); o.sin += r.monto; o.tot += r.monto; });
+  const tot4 = R.edp.filter(r => r.grupo === 4).reduce((s2, r) => s2 + r.monto, 0);
   const gr = n => R.edp.filter(r => r.grupo === n);
-  const tEdp = L => `<div class="card tw"><table><thead><tr><th>Cliente</th><th>Equipo / servicio</th><th>EDP</th><th>OC</th><th>Período</th><th class="n">Duración</th><th class="n">Monto neto</th><th>Envío</th><th class="n">Días</th><th>Estado</th></tr></thead><tbody>
-    ${L.map(r => `<tr><td>${esc(r.cliente)}</td><td>${esc(r.equipo)}</td><td>N° ${r.n}</td><td>${esc(r.oc)}</td><td class="small">${fd(r.desde)} – ${fd(r.hasta)}</td><td class="n">${esc(r.cantTxt)}</td><td class="n">${clp(r.monto)}</td><td class="small">${fd(r.envio)}</td><td class="n">${r.dias != null ? r.dias : ''}</td><td class="small">${esc(r.est)}</td></tr>`).join('')}
-    </tbody><tfoot><tr><td colspan="6"><b>Subtotal</b></td><td class="n"><b>${clp(L.reduce((s, r) => s + r.monto, 0))}</b></td><td colspan="3"></td></tr></tfoot></table></div>`;
+  const tEdp = L => `<div class="card tw"><table><thead><tr><th>Cliente</th><th>Equipo / servicio</th><th>EDP</th><th>OC</th><th>Período</th><th class="n">Duración</th><th class="n">Monto neto</th><th>Envío</th><th class="n">Días</th><th>Estado</th><th>HES</th><th class="noprint">N° factura</th></tr></thead><tbody>
+    ${L.map(r => `<tr><td>${esc(r.cliente)}</td><td>${esc(r.equipo)}</td><td>N° ${r.n}</td><td>${esc(r.oc)}</td><td class="small">${fd(r.desde)} – ${fd(r.hasta)}</td><td class="n">${esc(r.cantTxt)}</td><td class="n">${clp(r.monto)}</td><td class="small">${fd(r.envio)}</td><td class="n">${r.dias != null ? r.dias : ''}</td><td class="small">${esc(r.est)}</td><td class="small">${r.a.requiere_hes ? (r.hesN ? 'N° ' + esc(r.hesN) : '—') : 'no aplica'}</td>
+      <td class="noprint" style="white-space:nowrap"><input data-ffa="${r.e.id}" placeholder="N° factura" style="width:100px;padding:4px 6px"> <button class="sm" data-ffs="${r.e.id}" title="Guardar el N° de factura: el EDP queda facturado y sale de este reporte">💾</button></td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="6"><b>Subtotal</b></td><td class="n"><b>${clp(L.reduce((s, r) => s + r.monto, 0))}</b></td><td colspan="5"></td></tr></tfoot></table></div>`;
+  const bindFa = () => document.querySelectorAll('[data-ffs]').forEach(b => b.onclick = () => {
+    const id = b.dataset.ffs, inp = document.querySelector(`[data-ffa="${id}"]`), v = (inp && inp.value || '').trim(), e = byId('edps', id), a = e && byId('arriendos', e.arriendo_id);
+    if (!v) { alert('Escriba el N° de factura.'); if (inp) inp.focus(); return; }
+    if (!confirm(`¿Registrar la factura N° ${v} para el EDP N° ${e.n} de ${a ? a.descripcion : ''} (${clp(a ? calc(a).monto(e) : 0)})?\n\nEl EDP queda como facturado y sale de este reporte. Se puede corregir después en la ficha del arriendo, pestaña EDP.`)) return;
+    guardar(() => upd('edps', id, {factura: v}), 'Factura N° ' + v + ' registrada'); });
   $('view').innerHTML = `
   <div class="noprint" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0;flex:1">🧾 Servicios de maquinaria por facturar</h2>
     <div><label class="small">Fecha de corte</label><input type="date" id="finC" value="${corte}"></div>
     <button id="finX">⬇ Excel</button><button class="pri" id="finP">🖨 Imprimir / PDF</button></div>
   <div class="card"><b>Terracop SpA · Servicios de maquinaria por facturar al ${fd(corte)}</b><div class="small muted">Montos netos (sin IVA). Generado el ${fd(hoy)} desde la app de control de arriendos. Datos registrados en la app a esta fecha.</div>
     <div class="kpis" style="margin-top:8px">
-      <div class="kpi"><div class="l">Total por facturar al ${fd(corte)}</div><div class="v">${clp(R.totEmitir + R.totEdp)}</div></div>
+      <div class="kpi"><div class="l">Total por facturar al ${fd(corte)}</div><div class="v">${clp(R.totEmitir + R.totEdp)}</div>${tot4 ? `<div class="small muted">sin contar los EDP ya entregados a Finanzas: ${clp(R.totEmitir + R.totEdp - tot4)}</div>` : ''}</div>
       <div class="kpi"><div class="l">EDP emitidos sin factura (${R.edp.length})</div><div class="v">${clp(R.totEdp)}</div></div>
       <div class="kpi o"><div class="l">Servicio prestado sin EDP aún (${R.emitir.length})</div><div class="v">${clp(R.totEmitir)}</div></div></div>
-    <table style="margin-top:6px"><thead><tr><th>Cliente</th><th class="n">Por facturar</th></tr></thead><tbody>${Object.entries(porCli).sort((x, y) => y[1] - x[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${clp(v)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="tw"><table style="margin-top:6px"><thead><tr><th>Cliente</th><th class="n">EDP por enviar</th><th class="n">EDP en aprobación / HES</th><th class="n">EDP aprobados, por entregar</th><th class="n">EDP entregados a Finanzas sin N° factura</th><th class="n">Prestado sin EDP</th><th class="n">Total</th><th class="noprint"></th></tr></thead><tbody>
+      ${Object.entries(porCli).sort((x, y) => y[1].tot - x[1].tot).map(([k, v]) => `<tr><td><b>${esc(k)}</b></td>${[1, 2, 3, 4].map(n => `<td class="n">${v.g[n] ? clp(v.g[n]) : '—'}</td>`).join('')}<td class="n">${v.sin ? clp(v.sin) : '—'}</td><td class="n"><b>${clp(v.tot)}</b></td><td class="noprint"><button class="sm" data-fcli="${esc(k)}">🔎 Ver detalle</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="small muted">Pinche <b>🔎 Ver detalle</b> para ver cada EDP y cada período de ese cliente. Más abajo está el detalle completo de todos los clientes.</div></div>
   <h3>1 · EDP emitidos que aún no se facturan</h3>
   ${[1, 2, 3, 4].map(n => gr(n).length ? `<div class="small" style="margin:8px 0 4px"><b>${FIN_GR[n]}</b> · ${gr(n).length}</div>` + tEdp(gr(n)) : '').join('') || '<div class="muted">Sin EDP pendientes de factura.</div>'}
   <h3>2 · Servicio prestado hasta el ${fd(corte)} que todavía no tiene EDP</h3>
@@ -3671,6 +3682,14 @@ function vFinanzas() {
     </tbody><tfoot><tr><td colspan="5"><b>Subtotal</b></td><td class="n"><b>${clp(R.totEmitir)}</b></td><td></td></tr></tfoot></table></div>
   <div class="small muted" style="margin-top:8px">Cómo se calcula: (1) cada EDP registrado sin N° de factura, con su monto neto (arriendo + movilización + desmovilización + otros). (2) Desde el día siguiente al último EDP hasta el corte (o el término del arriendo): por día o mes, días × tarifa del período (mes = tarifa ÷ 30 por día); por hora, horas reales de los horómetros y, para los días que faltan hasta el corte, el mínimo diario del contrato. Lo marcado <b>estimado</b> incluye días posteriores a hoy o el mínimo garantizado, y puede cambiar con las horas reales. Los EDP en el grupo 4 pueden estar ya facturados: falta registrar su N° de factura en la app.</div>
   ${R.avisos.length ? `<div class="small" style="color:#b3261e;margin-top:6px">${R.avisos.map(esc).join('<br>')}</div>` : ''}`;
+  bindFa();
+  document.querySelectorAll('[data-fcli]').forEach(b => b.onclick = () => {
+    const k = b.dataset.fcli, E = R.edp.filter(r => (r.cliente || '—') === k), S = R.emitir.filter(r => (r.cliente || '—') === k);
+    modal(`<h3>${esc(k)} · por facturar al ${fd(corte)}: ${clp(porCli[k].tot)}</h3>
+      ${[1, 2, 3, 4].map(n => { const L = E.filter(r => r.grupo === n); return L.length ? `<div class="small" style="margin:8px 0 4px"><b>${FIN_GR[n]}</b> · ${L.length}</div>` + tEdp(L) : ''; }).join('')}
+      ${S.length ? `<div class="small" style="margin:8px 0 4px"><b>Servicio prestado sin EDP aún</b> · ${S.length}</div><div class="card tw"><table><thead><tr><th>Equipo / servicio</th><th>Concepto</th><th>OC</th><th>Período</th><th class="n">Monto neto</th><th>Cálculo</th></tr></thead><tbody>${S.map(r => `<tr><td>${esc(r.equipo)}</td><td>${r.tipo}${r.est ? ' <span class="chip c-amber">estimado</span>' : ''}${r.sinOC ? ' <span class="chip c-orange">sin OC</span>' : ''}</td><td>${esc(r.oc)}</td><td class="small">${fd(r.desde)} – ${fd(r.hasta)}</td><td class="n">${clp(r.monto)}</td><td class="small">${esc(r.metodo)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4"><b>Subtotal</b></td><td class="n"><b>${clp(S.reduce((s2, r) => s2 + r.monto, 0))}</b></td><td></td></tr></tfoot></table></div>` : ''}
+      <div class="mf"><span class="sp"></span><button class="pri" id="fcOk">Cerrar</button></div>`);
+    $('mbox').classList.add('wide'); $('fcOk').onclick = closeModal; bindFa(); });
   $('finC').onchange = () => { if (val('finC')) { FIN_CORTE = val('finC'); vFinanzas(); } };
   $('finP').onclick = () => window.print();
   $('finX').onclick = () => {
