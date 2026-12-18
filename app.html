@@ -3664,6 +3664,14 @@ function finDatos(corte) {
   const ord = (x, y) => (x.cliente || '').localeCompare(y.cliente || '') || (x.desde || '').localeCompare(y.desde || '');
   R.emitir.sort(ord); R.edp.sort((x, y) => x.grupo - y.grupo || ord(x, y));
   R.totEmitir = R.emitir.reduce((s, r) => s + r.monto, 0); R.totEdp = R.edp.reduce((s, r) => s + r.monto, 0);
+  // Cuadre con lo contratado: períodos registrados (cantidad × tarifa) + movilización + desmovilización = facturado + por facturar + lo que queda por prestar
+  const ids = [...new Set([...R.edp, ...R.emitir].map(r => r.a.id))];
+  R.cuadre = ids.map(id => { const a = byId('arriendos', id), c = calc(a), x = [...R.edp, ...R.emitir].find(r => r.a.id === id);
+    const per = c.pers.reduce((s2, p) => s2 + (+p.cantidad || 0) * (+p.tarifa || 0), 0), contr = per + (+a.movilizacion || 0) + (+a.desmovilizacion || 0);
+    const fact = c.edps.filter(e => e.factura).reduce((s2, e) => s2 + c.monto(e), 0), sinF = c.edps.filter(e => !e.factura).reduce((s2, e) => s2 + c.monto(e), 0);
+    const prest = R.emitir.filter(r => r.a.id === id).reduce((s2, r) => s2 + r.monto, 0), resto = contr - fact - sinF - prest;
+    return {a, cliente: x.cliente, equipo: x.equipo, nPer: c.pers.length, oc: [...new Set(c.pers.map(p => p.oc).filter(Boolean))].join(', '), contr, fact, sinF, prest, resto};
+  }).sort((x, y) => (x.cliente || '').localeCompare(y.cliente || ''));
   return R;
 }
 const FIN_GR = {1: 'EDP por enviar al cliente', 2: 'EDP enviados, esperando aprobación o HES', 3: 'EDP aprobados o con HES, por entregar a Finanzas', 4: 'EDP entregados a Finanzas, sin N° de factura registrado en la app'};
@@ -3701,6 +3709,11 @@ function vFinanzas() {
   ${[1, 2, 3, 4].map(n => gr(n).length ? `<div class="small" style="margin:8px 0 4px"><b>${FIN_GR[n]}</b> · ${gr(n).length}</div>` + tEdp(gr(n)) : '').join('') || '<div class="muted">Sin EDP pendientes de factura.</div>'}
   <h3>2 · Servicio ya prestado (real a hoy, ${fd(corte < hoy ? corte : hoy)}) que todavía no tiene EDP</h3>
   <div id="finSin"></div>
+  <h3>3 · Cuadre con lo contratado en la app</h3>
+  <div class="small muted" style="margin-bottom:4px">Por cada arriendo del reporte: lo contratado (sus períodos registrados, cantidad × tarifa, más movilización y desmovilización) = lo ya facturado + lo por facturar + lo que queda por prestar.</div>
+  <div class="card tw"><table><thead><tr><th>Cliente · equipo</th><th>OC</th><th class="n">Contratado</th><th class="n">EDP facturados</th><th class="n">EDP sin factura</th><th class="n">Prestado sin EDP</th><th class="n">Queda por prestar</th></tr></thead><tbody>
+    ${R.cuadre.map(q => `<tr><td><b>${esc(q.cliente)}</b> · ${esc(q.equipo)}<div class="small muted">${q.nPer} período(s) registrado(s)</div></td><td class="small">${esc(q.oc) || '—'}</td><td class="n">${clp(q.contr)}</td><td class="n">${clp(q.fact)}</td><td class="n">${clp(q.sinF)}</td><td class="n">${clp(q.prest)}</td><td class="n">${q.resto < -0.5 ? `<span style="color:#b3261e"><b>${clp(q.resto)}</b></span><div class="small" style="color:#b3261e">supera lo contratado: horas adicionales o falta registrar una prórroga</div>` : clp(q.resto)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Sin arriendos en el reporte.</td></tr>'}
+    </tbody><tfoot><tr><td colspan="2"><b>Total</b></td>${['contr', 'fact', 'sinF', 'prest', 'resto'].map(k => `<td class="n"><b>${clp(R.cuadre.reduce((s2, q) => s2 + q[k], 0))}</b></td>`).join('')}</tr></tfoot></table></div>
   <div class="small muted" style="margin-top:8px">Cómo se calcula, solo con datos registrados: (1) cada EDP emitido sin N° de factura, con su monto neto (arriendo + movilización + desmovilización + otros). (2) Desde el día siguiente al último EDP hasta hoy: por hora, las horas reales de los horómetros × la tarifa; por día o mes, los días transcurridos × la tarifa del período (mes = tarifa ÷ 30 por día). Si el servicio terminó, se cobra lo establecido en la cotización (o las horas reales, si fueron más). Movilización: si ningún EDP la ha cobrado; desmovilización: solo en servicios terminados. Los EDP del grupo "entregados a Finanzas" pueden estar ya facturados: falta registrar su N° de factura.</div>
 `;
   const gSin = S => { const G = {}; S.forEach(r => { (G[r.a.id] = G[r.a.id] || []).push(r); });
@@ -3734,7 +3747,9 @@ function vFinanzas() {
         [], ['TOTAL POR FACTURAR (datos reales al ' + fd(hoy) + ')', '', '', '', '', '', '', '', Math.round(R.totEmitir + R.totEdp), 'Montos netos. Generado el ' + fd(hoy) + ' desde la app.']]};
     const H2 = {nombre: 'EDP enviados y HES', cols: [['Cliente', 24], ['Equipo / servicio', 40], ['EDP N°', 8], ['OC', 14], ['Desde', 12], ['Hasta', 12], ['Duración', 12], ['Monto neto $', 16], ['Fecha envío', 12], ['Días desde envío', 10], ['Estado', 44], ['N° HES', 12]].map(([t, w]) => ({t, w})),
       filas: R.edp.filter(r => r.grupo === 2 || r.grupo === 3).map(r => [r.cliente, r.equipo, r.n, r.oc, r.desde, r.hasta, r.cantTxt, Math.round(r.monto), r.envio, r.dias, r.est, r.hesN])};
-    const blob = xlsxLibro([H1, H2]), l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `Por facturar maquinaria al ${corte}.xlsx`; document.body.appendChild(l); l.click(); l.remove();
+    const H3 = {nombre: 'Cuadre con contrato', cols: [['Cliente', 24], ['Equipo / servicio', 40], ['OC', 18], ['Períodos', 9], ['Contratado $', 16], ['EDP facturados $', 16], ['EDP sin factura $', 16], ['Prestado sin EDP $', 16], ['Queda por prestar $', 16]].map(([t, w]) => ({t, w})),
+      filas: R.cuadre.map(q => [q.cliente, q.equipo, q.oc, q.nPer, Math.round(q.contr), Math.round(q.fact), Math.round(q.sinF), Math.round(q.prest), Math.round(q.resto)])};
+    const blob = xlsxLibro([H1, H2, H3]), l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `Por facturar maquinaria al ${corte}.xlsx`; document.body.appendChild(l); l.click(); l.remove();
   };
 }
 async function vPapelera() {
