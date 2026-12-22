@@ -2611,6 +2611,7 @@ async function syncLic1(c) {
   const arr = (c.items || []).some(i => i.tipo === 'i' && i.equipo_tipo_id);
   const o = {estado: est, monto_oferta: t.neto || null, fecha_envio: c.fecha_envio || (ex && ex.fecha_envio) || c.fecha, actualizado: new Date().toISOString()};
   if (ex && (ex.origen || 'app') === 'app' && c.referencia) o.proyecto = c.referencia;   // la referencia de la cotización se mantiene al día en Gestión
+  if (ex && (ex.origen || 'app') === 'app' && (m.nombre || c.cliente)) o.mandante = m.nombre || c.cliente;   // y el mandante: si el N° se reutilizó o cambió el cliente, no queda el nombre antiguo
   if (est === 'adjudicada') { o.fecha_adjudicacion = (ex && ex.fecha_adjudicacion) || c.fecha_adjudicacion || todayISO();
     const sinTocar = v => !ex || !+v || Math.abs(+v - (+ex.monto_oferta || 0)) < 1;   // el monto lo puso la app (= la oferta anterior): se actualiza; si se editó a mano, se respeta
     if (sinTocar(ex && ex.monto_adjudicado)) o.monto_adjudicado = t.neto || null; if (sinTocar(ex && ex.monto_total)) o.monto_total = t.neto || null; }
@@ -3152,6 +3153,16 @@ function revisarDatos() {
   // duplicado = mismo mandante, mismo monto y mismo servicio (las prórrogas de distintos períodos/máquinas no son duplicados)
   Object.values(grp(L.filter(l => totL(l) > 0), l => normTxt(l.mandante || '').split(' ')[0] + '|' + totL(l) + '|' + (perId(l) ? 'per:' + perId(l) : normTxt(l.proyecto || '').slice(0, 60)))).filter(a => a.length > 1)
     .forEach(a => add('dup:' + a.map(l => l.id).sort().join(','), 'Posible oferta duplicada (mismo mandante y monto)', a.map(l => l.codigo || 's/código').join(', '), `${a[0].mandante || ''} · ${clp(totL(a[0]))} · ${a.map(l => (l.proyecto || '').slice(0, 35)).join(' | ')}`, {lic: a[0].id}));
+  // registro de Gestión creado por la app que no coincide con su cotización vigente (última revisión no anulada)
+  L.filter(l => (l.origen || '') === 'app' && /^\d+$/.test(String(l.codigo || ''))).forEach(l => {
+    const cs = (D.cotizaciones || []).filter(c => String(c.numero) === String(l.codigo) && c.estado !== 'anulada' && !esPruebaCot(c) && ['enviada', 'adjudicada', 'perdida'].includes(c.estado)).sort((x, y) => (+y.rev || 0) - (+x.rev || 0));
+    const c = cs[0]; if (!c) return;
+    const m = byId('mandantes', c.mandante_id) || {}, mc = m.nombre || c.cliente || '', neto = totCot(c).neto || 0, dif = [];
+    if (mc && normTxt(l.mandante || '').split(' ')[0] !== normTxt(mc).split(' ')[0]) dif.push(`mandante "${l.mandante || '—'}" y la cotización dice "${mc}"`);
+    if (neto && Math.abs((+l.monto_oferta || 0) - neto) > 1) dif.push(`oferta ${clp(l.monto_oferta)} y la cotización rev_${c.rev} suma ${clp(neto)}`);
+    if (c.fecha_envio && l.fecha_envio && String(l.fecha_envio).slice(0, 10) !== String(c.fecha_envio).slice(0, 10)) dif.push(`enviada el ${fd(l.fecha_envio)} y la cotización rev_${c.rev} el ${fd(c.fecha_envio)}`);
+    if (dif.length) add(`lc:${l.id}:${l.mandante}:${l.monto_oferta}:${l.fecha_envio}`, 'Registro de Gestión distinto a su cotización vigente', l.codigo, `Gestión dice ${dif.join('; ')}. Para corregirlo, abra la cotización N° ${c.numero} rev_${c.rev} en Cotizar y presione Guardar: Gestión se actualiza sola.`, {lic: l.id});
+  });
   L.filter(l => l.estado === 'adjudicada' && (!l.fecha_adjudicacion || !totL(l))).forEach(l => add('adj:' + l.id, 'Adjudicada sin fecha o sin monto', l.codigo || 's/código', `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 50)}${!l.fecha_adjudicacion ? ' · SIN FECHA' : ''}${!totL(l) ? ' · SIN MONTO' : ''}`, {lic: l.id}));
   L.filter(l => l.monto_total != null && l.monto_adjudicado != null && +l.monto_total < +l.monto_adjudicado).forEach(l => add('tot:' + l.id, 'Total con prórrogas menor que el adjudicado', l.codigo || 's/código', `adjudicado ${clp(l.monto_adjudicado)} · total ${clp(l.monto_total)}`, {lic: l.id}));
   if (D.hasLinea) L.filter(l => (l.linea === 'maquinaria') !== !!l.es_arriendo).forEach(l => add('lin:' + l.id, 'Línea de negocio no calza con "es arriendo"', l.codigo || 's/código', `${l.mandante || ''} · ${(l.proyecto || '').slice(0, 45)}`, {lic: l.id}));
