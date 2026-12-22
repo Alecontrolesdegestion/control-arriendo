@@ -295,7 +295,8 @@ function calc(a) {
   const nDias = L => new Set(L.map(h => h.fecha)).size;   // dos talonarios el mismo día = un solo día
   const edps = D.edps.filter(e => e.arriendo_id === a.id).sort((x, y) => x.n - y.n);
   const pers = D.periodos.filter(p => p.arriendo_id === a.id).sort((x, y) => x.n - y.n);
-  const base = +a.base_cobro || (a.modalidad === 'hora' ? P('base_ep_horas', 180) : 30);
+  const base0 = +a.base_cobro || (a.modalidad === 'hora' ? P('base_ep_horas', 180) : 30);
+  let base = base0;
   const hoy = todayISO();
   let avance = 0, ultimo = null, ultimoFin = null;
   const enEdp = edps.reduce((s, e) => s + (+e.cantidad || 0), 0);
@@ -319,6 +320,11 @@ function calc(a) {
       arrastre = nuevo; prev = e.hasta;
     });
     pend = arrastre + hor.filter(h => !prev || h.fecha > prev).reduce((t, h) => t + hrs(h), 0);
+    {   // EDP del período en curso: un período por hora de un solo EDP (ej. prórroga de 240 h) se cobra completo en un EDP; si es de varios meses (≥1,5 × mínimo) sigue el mínimo mensual
+      const ini = prev ? addDays(prev, 1) : (a.fecha_inicio || null);
+      const pa = (ini && pers.find(p => p.desde && p.desde <= ini && (!p.hasta || p.hasta >= ini))) || (ini && pers.find(p => p.desde && p.desde > ini)) || pers[pers.length - 1];
+      if (pa && +pa.cantidad > 0 && +pa.cantidad < base0 * 1.5) { base = +pa.cantidad; baseEf = base; }
+    }
     if (a.descuenta_fallas) {   // mínimo proporcional: se descuenta base/30 por cada día de falla Terracop o taller del período en curso
       diasFalla = nDias(hor.filter(h => ['falla_terracop', 'taller'].includes(h.estado) && (!prev || h.fecha > prev)));
       baseEf = Math.max(0, Math.round((base - base / 30 * diasFalla) * 10) / 10);
