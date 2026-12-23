@@ -946,7 +946,7 @@ function renderResumen() {
       <tbody>${vis.map(fila).join('')}</tbody><tfoot><tr><td colspan="4">Total ${key}</td>${AMT('rs:' + key + ':m', 'Total ' + key + ' · ' + mesTxt(ym), S(vis, E => ventaMes(E, ym)), true)}${AMT('rs:' + key + ':s', 'Total ' + key + ' · ' + mesTxt(ymSig), S(vis, E => ventaMes(E, ymSig)))}${AMT('rs:' + key + ':t', 'Total ' + key + ' · contratos', S(vis, E => E.total))}</tr></tfoot></table></div>`; };
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
       <div class="cap">Venta de cada arriendo según el criterio de Finanzas: desde el 28-11-2026 cada EDP se reparte por día (monto ÷ días del período × días del mes; abierto = 30 días); los anteriores, completos en su mes de inicio. Movilización en el primer EDP, desmovilización en el último; servicios terminados con lo realmente cobrado (montos netos). Pinche un equipo para ver el cálculo. Mes ${fin}.</div></div>
-      <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
+      <div class="noprint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label><button class="sm" id="rsXls" title="Descarga el detalle del cálculo de la venta del mes">⬇ Excel del mes</button></div></div>
     <div class="rs-top"><div class="rs-izq"><div class="tblwrap" style="margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
       </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div><div id="perdBox">${(() => { try { return perdidaHTML(); } catch (e) { console.error(e); return ''; } })()}</div></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
@@ -955,8 +955,28 @@ function renderResumen() {
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. "(est.)" = período sin fecha de término registrada: se estima con su duración (180 h ≈ 30 días). Pinche montos para sumarlos en la calculadora.</div></div>`;
   box.hidden = false;
   $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
+  if ($('rsXls')) $('rsXls').onclick = () => ventaExcel(ym, EQ);
   box.querySelectorAll('[data-rs]').forEach(el => el.onclick = ev => { if (ev.target.closest('.kadd') || ev.target.closest('.amt')) return; detalleRes(el.dataset.rs, ym, EQ); });
   box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ym); });
+}
+function ventaExcel(ym, EQ) {   // Excel de la venta del mes: cada pieza con su cálculo, para Finanzas y gerencia
+  const m1 = ym + '-01', filas = [];
+  EQ.forEach(E => piezasEquipo(E).forEach(p => { const q = piezaMes(p, ym); if (!q || q.v < 0.5) return;
+    const ex = [p.mov ? 'incluye movilización ' + Math.round(p.mov) : '', p.desm ? 'incluye desmovilización ' + Math.round(p.desm) : ''].filter(Boolean).join(' · ');
+    filas.push([E.serv ? 'Servicio' : 'Maquinaria', E.x.pat || '', E.x.eq || '', E.x.mand || '', p.txt, p.d1, p.d2, p.est ? 'Sí (se toman 30 días)' : 'No', Math.round(p.monto), p.L,
+      q.dias == null ? 'Completo en su mes de inicio (anterior al 28-11-2026)' : 'Proporcional por día', q.dias == null ? '' : q.dias, Math.round(q.v),
+      (q.dias == null ? `${Math.round(p.monto)} completo` : `${Math.round(p.monto)} ÷ ${p.L} días × ${q.dias} días`) + (ex ? ' · ' + ex : '')]); }));
+  filas.sort((a, b) => a[0].localeCompare(b[0]) || a[3].localeCompare(b[3]) || a[1].localeCompare(b[1]) || String(a[5]).localeCompare(String(b[5])));
+  const tot = k => filas.filter(f => !k || f[0] === k).reduce((t, f) => t + f[12], 0);
+  filas.push([], ['TOTAL MAQUINARIA', '', '', '', '', '', '', '', '', '', '', '', tot('Maquinaria')], ['TOTAL SERVICIOS', '', '', '', '', '', '', '', '', '', '', '', tot('Servicio')], ['TOTAL ' + mesTxt(ym).toUpperCase(), '', '', '', '', '', '', '', '', '', '', '', tot('')]);
+  const det = {nombre: 'Venta ' + mesTxt(ym), cols: [['Tipo', 12], ['Patente', 11], ['Equipo / servicio', 40], ['Cliente', 26], ['EDP / período', 24], ['Desde', 12], ['Hasta', 12], ['Período abierto', 14], ['Monto del período $', 18], ['Días del período', 10], ['Criterio', 34], ['Días en el mes', 10], ['Venta del mes $', 16], ['Cálculo', 50]].map(([t, w]) => ({t, w})), filas};
+  const anio = ym.slice(0, 4), ms = []; for (let m = anio + '-01'; m <= mesSum(ym, 2); m = mesSum(m, 1)) ms.push(m);
+  const res = {nombre: 'Resumen por mes', cols: [['Mes', 18], ['Maquinaria $', 16], ['Servicios $', 16], ['Total $', 16], ['Estado', 12]].map(([t, w]) => ({t, w})),
+    filas: ms.map(m => { const a = EQ.filter(E => !E.serv).reduce((t, E) => t + ventaMes(E, m), 0), b = EQ.filter(E => E.serv).reduce((t, E) => t + ventaMes(E, m), 0);
+      return [mesTxt(m), Math.round(a), Math.round(b), Math.round(a + b), m < hoyU().slice(0, 7) ? 'cerrado' : m === hoyU().slice(0, 7) ? 'en curso' : 'proyectado']; })};
+  while (res.filas.length > 1 && !res.filas[0][3]) res.filas.shift();   // desde el primer mes con venta
+  const how = {nombre: 'Cómo se calcula', cols: [{t: 'Criterio de cálculo de la venta (Finanzas, dic-2026)', w: 140}], filas: [[REGLA_TXT], [''], ['Montos netos, sin IVA. Datos en vivo de la app de gestión al ' + fdU(hoyU()) + '.'], ['Los EDP de noviembre provisionados completos (ej. HSZC-45 N°2, HSZC-48 N°4, bulldozer Komatsu N°1) quedan solo en noviembre.']]};
+  const blob = xlsxLibro([det, res, how]), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Venta maquinaria ${mesTxt(ym)} (al ${hoyU()}).xlsx`; document.body.appendChild(a); a.click(); a.remove();
 }
 function notaMeses(arr, anio, ym) {   // de qué meses viene el acumulado (para no confundir cuando el mes va en $0)
   const ms = []; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) { const v = arr.reduce((t, E) => t + ventaMes(E, m), 0); if (v > 0.5) ms.push(m); }
