@@ -3079,7 +3079,7 @@ const probLic = l => { const m = String(l.probabilidad || '').match(/(\d+(?:[.,]
 const iniciaLic = (l, mes) => String(l.probabilidad || '').includes('|' + mes);
 function tasaHistorica() { const L = (D.licitaciones || []).filter(l => !/prueba/i.test([l.proyecto, l.notas, l.mandante].join(' ')));
   const g = L.filter(l => l.estado === 'adjudicada').length, p = L.filter(l => l.estado === 'no_adjudicada').length; return g + p ? g / (g + p) : 0.3; }
-const PRORR_DESDE = '2026-12-22';   // Finanzas (dic-2026): desde esta fecha, cada período se reparte por día entre los meses (valor ÷ días del período × días en el mes); los anteriores quedan como EDP completo en su mes
+const PRORR_DESDE = '2026-11-28';   // Finanzas (dic-2026): desde esta fecha, cada período se reparte por día entre los meses (valor ÷ días del período × días en el mes); los anteriores quedan como EDP completo en su mes
 function proyeccion(mes) {
   const m1 = mes + '-01', m2 = finMes(mes), ndm = +m2.slice(8), hoy = todayISO(), maq = [];
   // Regla: cada EDP cuenta entero en el mes en que parte su período.
@@ -3091,7 +3091,10 @@ function proyeccion(mes) {
     const c = calc(a), m = mandante(a), fl = byId('flota', a.flota_id), pat = fl ? fl.patente || fl.codigo : '', sinOC = a.estado === 'palabra';
     const push = o => maq.push(Object.assign({id: a.id, eq: a.descripcion, pat, mand: m.nombre || '', mod: a.modalidad, ritmo: null, dd: 0, desm: 0, mov: 0, sinOC}, o));
     if (a.estado === 'terminado') {   // ya terminado: lo real, los EDP emitidos cuyo período parte en el mes
-      c.edps.filter(e => enMes(e.desde)).forEach(e => push({base: `EDP N° ${e.n} emitido (${fd(e.desde)} al ${fd(e.hasta)})${e.factura ? ' · factura ' + e.factura : ''}`, q: +e.cantidad || 0, u: unidadMod(a.modalidad), tar: +e.tarifa || +a.tarifa || 0, venta: Math.round(c.monto(e)), ini: e.desde, sinOC: false}));
+      c.edps.forEach(e => { if (!e.desde) return; const V = c.monto(e), fz = e.hasta && e.hasta >= e.desde ? e.hasta : e.desde, fac = e.factura ? ' · factura ' + e.factura : '';
+        if (e.desde < PRORR_DESDE) { if (enMes(e.desde)) push({base: `EDP N° ${e.n} emitido (${fd(e.desde)} al ${fd(fz)})${fac}`, q: +e.cantidad || 0, u: unidadMod(a.modalidad), tar: +e.tarifa || +a.tarifa || 0, venta: Math.round(V), ini: e.desde, sinOC: false}); return; }
+        const L = days(e.desde, fz) + 1, a1 = e.desde > m1 ? e.desde : m1, a2 = fz < m2 ? fz : m2; if (a1 > a2) return; const dEn = days(a1, a2) + 1;   // proporcional por día del EDP (incluye mov., desmov. y otros)
+        push({base: `EDP N° ${e.n} emitido (${fd(e.desde)} al ${fd(fz)})${fac} · proporcional ${dEn} de ${L} días`, q: Math.round((+e.cantidad || 0) * dEn / L * 10) / 10, u: unidadMod(a.modalidad), tar: +e.tarifa || +a.tarifa || 0, venta: Math.round(V * dEn / L), ini: e.desde, sinOC: false, dd: dEn}); });
       return;
     }
     if (!['palabra', 'con_oc'].includes(a.estado)) return;
@@ -3107,9 +3110,10 @@ function proyeccion(mes) {
       else if (a.modalidad === 'dia') { let r = cant || 30, k = 0; const n = Math.max(1, Math.ceil(r / 30)); while (r > 0.001) { const q = Math.min(30, r); slots.push({ini: addDays(p.desde, 30 * k), q, u: 'días', tar, txt: `EDP ${k + 1} de ${n} (${tp})`, pHasta: p.hasta}); r -= q; k++; } }
       else if (sinHoro || cant >= hm * 1.5) { let r = cant || hm, k = 0; const n = Math.max(1, Math.ceil(r / hm - 0.001)); while (r > 0.001) { const q = Math.min(hm, r); slots.push({ini: addDays(p.desde, 30 * k), q, u: 'h', tar, txt: `EDP ${k + 1} de ${n}: ${nf(q)} h mínimas del mes (${tp}${sinHoro ? ', sin horómetro' : ''})`, pHasta: p.hasta}); r -= q; k++; } }
       else slots.push({ini: p.desde, q: cant || hm, u: 'h', tar, txt: `período de ${nf(cant || hm)} h por horómetro (${tp}), un EDP`, pHasta: p.hasta, unico: true});
+      if (slots.length) slots[slots.length - 1].unico = true;   // el último tramo de cada período termina en su "hasta" real (si ya cerró)
     });
     if (!slots.length) return;
-    const mov = c.movCobrada ? 0 : +a.movilizacion || 0, desm = c.desmovCobrada || !sinHoro ? 0 : +a.desmovilizacion || 0;   // con horómetro el término no se conoce: la desmovilización entra cuando se termine el servicio
+    const mov = +a.movilizacion || 0, desm = !sinHoro ? 0 : +a.desmovilizacion || 0;   // la movilización es parte del primer EDP del contrato (aunque ya se haya cobrado: es venta de ese mes)   // con horómetro el término no se conoce: la desmovilización entra cuando se termine el servicio
     slots.forEach((x, k) => { const mv = k === 0 ? mov : 0, dm = k === slots.length - 1 ? desm : 0, V = x.q * x.tar + mv + dm;
       const extra = `${mv ? ` · + mov. ${clp(mv)}` : ''}${dm ? ` · + desmov. ${clp(dm)} (si no se prorroga)` : ''}`;
       if (x.ini < PRORR_DESDE) {   // período anterior a la regla: EDP completo en el mes en que parte

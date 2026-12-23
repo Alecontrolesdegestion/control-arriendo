@@ -781,7 +781,7 @@ async function loadHistory(selectId) {
 }
 var LIVE = false;
 /* ============ Resumen gerencial nuevo: venta repartida por mes según el período de cada arriendo ============ */
-var PERG = null, RES_MES = null;
+var PERG = null, RES_MES = null, EDPV = null;   // EDPV: EDP emitidos de servicios terminados (rpc edps_venta), para contar lo realmente cobrado
 const ymdU = d => d.toISOString().slice(0, 10), dU = x => new Date(x + 'T00:00:00Z');
 const addDU = (x, n) => { const d = dU(x); d.setUTCDate(d.getUTCDate() + n); return ymdU(d); };
 const diasU = (a, b) => Math.round((dU(b) - dU(a)) / 864e5) + 1;   // días inclusivos
@@ -792,7 +792,7 @@ const mesSum = (ym, k) => { const d = dU(ym + '-01'); d.setUTCMonth(d.getUTCMont
 const finMesU = ym => { const d = dU(ym + '-01'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return ymdU(d); };
 // Duración de un período sin fecha "hasta": por hora = horas / base mensual × 30 días; por día = días; por mes = meses × 30; global = hasta la fecha de término
 const HMES = 180;   // horas de un mes de arriendo (base mensual estándar)
-const PRORR_DESDE = '2026-12-22';   // Finanzas (dic-2026): los períodos que parten desde esta fecha se reparten por día (valor ÷ días del período × días en el mes; abierto = 30 días); mov./desmov. dentro de su período
+const PRORR_DESDE = '2026-11-28';   // Finanzas (dic-2026): los períodos que parten desde esta fecha se reparten por día (valor ÷ días del período × días en el mes; abierto = 30 días); mov./desmov. dentro de su período
 function tramosEquipo(x) {
   const pers = (x.per || []).filter(p => +p.monto > 0), out = [];
   pers.forEach((p, i) => {
@@ -840,15 +840,46 @@ function pesosMov(E) {
   E.tr.filter(t => t.d1 < PRORR_DESDE).forEach(t => { const pw = pesosTramo(t), d = diasU(t.d1, t.d2); Object.entries(pw).forEach(([m, x]) => { w[m] = (w[m] || 0) + x * d; n += x * d; }); });
   Object.keys(w).forEach(m => { w[m] = n ? w[m] / n : 0; }); E._wm = w; return w;
 }
-function ventaMes(E, ym) {   // venta de un equipo en el mes: parte igual de cada período + parte igual de la movilización y desmovilización
-  let v = 0;
-  E.tr.forEach(t => { const w = pesosTramo(t); if (w[ym]) v += t.monto * w[ym]; });
-  if (E.tr[0].d1 >= PRORR_DESDE) {   // regla de Finanzas: movilización dentro del primer período; desmovilización dentro del último (si el contrato tiene término conocido)
-    const t0 = E.tr[0], tz = E.tr[E.tr.length - 1], fijo = E.x.estado === 'terminado' || E.x.modalidad !== 'hora' || tz.nMeses >= 2;
-    v += (+E.x.mov || 0) * (pesosTramo(t0)[ym] || 0) + (fijo ? (+E.x.desmov || 0) * (pesosTramo(tz)[ym] || 0) : 0);
-  } else { const mv = (+E.x.mov || 0) + (+E.x.desmov || 0); if (mv) v += mv * (pesosMov(E)[ym] || 0); }
-  return v;
+/* Venta del mes = la regla de Finanzas (dic-2026), igual que la Proyección de la app:
+   · Cada EDP (o cada mes de 30 días de un contrato de varios meses) es una "pieza" con su desde, hasta y monto.
+   · Piezas que parten desde el PRORR_DESDE: se reparten por día → monto ÷ días de la pieza × días que caen en el mes
+     (días reales si ya cerró; si está abierta, 30 días).
+   · Piezas anteriores: cuentan completas en el mes en que parten (como se provisionó hasta noviembre).
+   · Movilización: en la primera pieza del contrato. Desmovilización: en la última, si el contrato tiene término conocido
+     (por día/mes o varios meses sin horómetro); con horómetro, recién cuando el servicio termina.
+   · Servicio terminado: se usan los EDP emitidos (lo realmente cobrado, con "otros"). Contrato global: siempre por día. */
+const REGLA_TXT = `Cómo se calcula (criterio de Finanzas): cada EDP es una pieza con su desde, hasta y monto. Desde el ${'28-11-2026'} cada pieza se reparte por día: monto ÷ días de la pieza × días que caen en el mes (días reales si ya cerró; si está abierta, 30 días). Las piezas anteriores cuentan completas en el mes en que parten, como se provisionaron. La movilización va en el primer EDP y la desmovilización en el último. Si el servicio terminó, se usan los EDP emitidos (lo realmente cobrado). Así ningún peso se cuenta dos veces.`;
+function piezasEquipo(E) {
+  if (E._pz) return E._pz; const x = E.x, pz = [];
+  const ev = x.estado === 'terminado' && Array.isArray(EDPV) ? EDPV.filter(e => e.arr === x.id && e.desde) : [];
+  if (ev.length) ev.forEach(e => { const d2 = e.hasta && e.hasta >= e.desde ? e.hasta : e.desde; pz.push({d1: e.desde, d2, monto: +e.monto || 0, txt: `EDP N° ${e.n} emitido`, glob: false}); });
+  else {
+    E.tr.forEach(t => {
+      const n = t.nMeses >= 2 ? t.nMeses : 1;
+      for (let k = 0; k < n; k++) { const a = addDU(t.d1, 30 * k); let b = k === n - 1 ? t.d2 : addDU(a, 29); if (b < a) b = a;
+        pz.push({d1: a, d2: b, monto: t.monto / n, est: t.est && k === n - 1, txt: n > 1 ? `período ${t.n}, mes ${k + 1} de ${n}` : `período ${t.n}${t.tipo === 'inicial' ? ' (inicial)' : ' (prórroga)'}`, glob: x.modalidad === 'global'}); }
+    });
+    if (pz.length) { const tz = E.tr[E.tr.length - 1], fijo = x.estado === 'terminado' || x.modalidad !== 'hora' || tz.nMeses >= 2;
+      if (+x.mov) { pz[0].monto += +x.mov; pz[0].mov = +x.mov; }
+      if (+x.desmov && fijo) { pz[pz.length - 1].monto += +x.desmov; pz[pz.length - 1].desm = +x.desmov; } }
+  }
+  pz.forEach(p => { p.prorr = p.glob || p.d1 >= PRORR_DESDE; p.L = diasU(p.d1, p.d2); });
+  E._pz = pz; return pz;
 }
+function piezaMes(p, ym) {   // parte de una pieza que corresponde al mes ym, con su explicación
+  const m1 = ym + '-01', m2 = finMesU(ym);
+  if (!p.prorr) return p.d1 >= m1 && p.d1 <= m2 ? {v: p.monto, dias: null} : null;
+  const a = p.d1 > m1 ? p.d1 : m1, b = p.d2 < m2 ? p.d2 : m2; if (a > b) return null;
+  const d = diasU(a, b); return {v: p.monto * d / p.L, dias: d};
+}
+function ventaMes(E, ym) { return piezasEquipo(E).reduce((t, p) => { const q = piezaMes(p, ym); return t + (q ? q.v : 0); }, 0); }
+function calcMesTxt(E, ym) {   // explicación del cálculo del mes, para don Nelson
+  return piezasEquipo(E).map(p => { const q = piezaMes(p, ym); if (!q) return null;
+    const ex = `${p.mov ? ' (incluye mov. ' + clp(p.mov) + ')' : ''}${p.desm ? ' (incluye desmov. ' + clp(p.desm) + ')' : ''}`;
+    return q.dias == null ? `${p.txt} ${fdU(p.d1)} al ${fdU(p.d2)}: completo en su mes de inicio ${clp(p.monto)}${ex}`
+      : `${p.txt} ${fdU(p.d1)} al ${fdU(p.d2)}${p.est ? ' (abierto: 30 días)' : ''}: ${clp(p.monto)}${ex} ÷ ${p.L} días × ${q.dias} días = ${clp(q.v)}`; }).filter(Boolean);
+}
+const fdU = x => x ? x.slice(8, 10) + '-' + x.slice(5, 7) + '-' + x.slice(0, 4) : '';
 function equiposRes() {
   return (PERG || []).map(x => { const tr = tramosEquipo(x); const ini = tr.length ? tr[0].d1 : x.ini, fin = tr.length ? tr[tr.length - 1].d2 : x.fin;
     const activo = ['palabra', 'con_oc'].includes(x.estado);
@@ -914,7 +945,7 @@ function renderResumen() {
     return `<h3 style="color:var(--navy);font-size:14px;margin:14px 0 6px">${tit}</h3><div class="tblwrap"><table class="rs-tb"><thead><tr><th>Equipo / servicio</th><th>Dónde está</th><th>Período vigente</th><th>Hasta cuándo</th><th class="n">Venta ${esc(mesCorto(ym))}</th><th class="n">Proyección ${esc(mesCorto(ymSig))}</th><th class="n">Total contrato</th></tr></thead>
       <tbody>${vis.map(fila).join('')}</tbody><tfoot><tr><td colspan="4">Total ${key}</td>${AMT('rs:' + key + ':m', 'Total ' + key + ' · ' + mesTxt(ym), S(vis, E => ventaMes(E, ym)), true)}${AMT('rs:' + key + ':s', 'Total ' + key + ' · ' + mesTxt(ymSig), S(vis, E => ventaMes(E, ymSig)))}${AMT('rs:' + key + ':t', 'Total ' + key + ' · contratos', S(vis, E => E.total))}</tr></tfoot></table></div>`; };
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
-      <div class="cap">Venta de cada arriendo repartida en los meses de su período: los contratos de varios meses (ej. 540 h = 3 meses) en partes iguales desde el mes de inicio; los períodos cortos según los días de cada mes. La movilización y desmovilización se reparten igual, junto con el arriendo (montos netos). Mes ${fin}.</div></div>
+      <div class="cap">Venta de cada arriendo según el criterio de Finanzas: desde el 28-11-2026 cada EDP se reparte por día (monto ÷ días del período × días del mes; abierto = 30 días); los anteriores, completos en su mes de inicio. Movilización en el primer EDP, desmovilización en el último; servicios terminados con lo realmente cobrado (montos netos). Pinche un equipo para ver el cálculo. Mes ${fin}.</div></div>
       <label class="noprint" style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label></div>
     <div class="rs-top"><div class="rs-izq"><div class="tblwrap" style="margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
@@ -966,9 +997,9 @@ function renderResumenTotal(EQ, modo, hoy) {   // total vendido: todo el histori
 function detalleRes(key, ym, EQ) {
   const arr = EQ.filter(E => key === 'tot' || (key === 'srv') === E.serv).map(E => ({E, v: ventaMes(E, ym)})).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
   $('mTitle').textContent = `${key === 'maq' ? 'Maquinaria' : key === 'srv' ? 'Servicios' : 'Total general'} · ${mesTxt(ym)}`;
-  $('mBody').innerHTML = `<div class="tblwrap"><table><thead><tr><th>Equipo / servicio</th><th>Cliente</th><th>Períodos en el mes</th><th class="n">Venta del mes</th></tr></thead><tbody>
+  $('mBody').innerHTML = `<div class="tblwrap"><table><thead><tr><th>Equipo / servicio</th><th>Cliente</th><th>Cálculo del mes</th><th class="n">Venta del mes</th></tr></thead><tbody>
     ${arr.map(({E, v}) => { const m1 = ym + '-01', m2 = finMesU(ym), ts = E.tr.filter(t => t.d1 <= m2 && t.d2 >= m1);
-      return `<tr><td><b>${esc(E.nom)}</b><div class="small muted">${esc(E.x.eq)}</div></td><td>${esc(E.x.mand)}</td><td class="small">${ts.map(t => `N° ${t.n}: ${mqF(t.d1)} al ${mqF(t.d2)}`).join('<br>') || '—'}${E.x.mov && E.ini.slice(0, 7) === ym ? '<br>+ movilización' : ''}</td>${AMT('rsd:' + E.x.id + ym, E.nom + ' · ' + mesTxt(ym), v)}</tr>`; }).join('') || '<tr><td colspan="4">Sin ventas en ' + esc(mesTxt(ym)) + '. Abajo, de qué mes es lo acumulado.</td></tr>'}
+      return `<tr><td><b>${esc(E.nom)}</b><div class="small muted">${esc(E.x.eq)}</div></td><td>${esc(E.x.mand)}</td><td class="small">${calcMesTxt(E, ym).map(esc).join('<br>') || '—'}</td>${AMT('rsd:' + E.x.id + ym, E.nom + ' · ' + mesTxt(ym), v)}</tr>`; }).join('') || '<tr><td colspan="4">Sin ventas en ' + esc(mesTxt(ym)) + '. Abajo, de qué mes es lo acumulado.</td></tr>'}
     </tbody><tfoot><tr><td colspan="3"><b>Total</b></td>${AMT('rsd:tot' + key + ym, 'Total · ' + mesTxt(ym), arr.reduce((t, r) => t + r.v, 0), true)}</tr></tfoot></table></div>
     ${(() => { const anio = ym.slice(0, 4), ms = []; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) ms.push(m);
       const base = EQ.filter(E => key === 'tot' || (key === 'srv') === E.serv), filas = base.map(E => ({E, vs: ms.map(m => ventaMes(E, m))})).filter(r => r.vs.some(v => v > 0.5));
@@ -986,12 +1017,13 @@ function detalleEquipo(E, ym) {
   $('mBody').innerHTML = `<p class="cap" style="margin-top:0">${esc(E.x.eq)}${E.x.area ? ' · ' + esc(E.x.area) : ''} · ${E.activo ? 'en arriendo hasta ' + mqF(E.fin) + (E.estFin ? ' (estimado)' : '') : 'servicio terminado'}</p>
     <h3 style="font-size:13px;margin:8px 0 4px;color:var(--navy)">Períodos</h3><div class="tblwrap"><table><thead><tr><th>Período</th><th>Fechas</th><th class="n">Cantidad</th><th class="n">Tarifa</th><th class="n">Monto</th><th>OC</th></tr></thead><tbody>
     ${E.tr.map(t => { const nm = nCiclos(t); return `<tr><td>N° ${t.n} · ${t.tipo === 'inicial' ? 'Inicial' : 'Prórroga'}${nm >= 2 ? `<div class="small muted">${nm} meses · ≈ ${clp(t.monto / nm)} por mes</div>` : ''}</td><td>${mqF(t.d1)} al ${mqF(t.d2)}${t.est ? ' (est.)' : ''}</td><td class="n">${t.cant ? t.cant.toLocaleString('es-CL') : '—'}</td><td class="n">${t.tarifa ? clp(t.tarifa) : '—'}</td>${AMT('rse:' + E.x.id + t.n, E.nom + ' · período ' + t.n, t.monto)}<td>${t.conOc ? esc(t.oc || 'Con OC') : 'Sin OC'}</td></tr>`; }).join('')}
-    ${E.x.mov ? `<tr><td colspan="4">Movilización (repartida en los meses del servicio)</td>${AMT('rse:' + E.x.id + 'mv', E.nom + ' · movilización', +E.x.mov)}<td></td></tr>` : ''}
-    ${E.x.desmov ? `<tr><td colspan="4">Desmovilización (repartida en los meses del servicio)</td>${AMT('rse:' + E.x.id + 'dm', E.nom + ' · desmovilización', +E.x.desmov)}<td></td></tr>` : ''}
+    ${E.x.mov ? `<tr><td colspan="4">Movilización (va en el primer EDP del contrato)</td>${AMT('rse:' + E.x.id + 'mv', E.nom + ' · movilización', +E.x.mov)}<td></td></tr>` : ''}
+    ${E.x.desmov ? `<tr><td colspan="4">Desmovilización (va en el último EDP; con horómetro, al terminar el servicio)</td>${AMT('rse:' + E.x.id + 'dm', E.nom + ' · desmovilización', +E.x.desmov)}<td></td></tr>` : ''}
     </tbody></table></div>
     <h3 style="font-size:13px;margin:12px 0 4px;color:var(--navy)">Venta mes a mes</h3><div class="tblwrap"><table><thead><tr>${ms.map(mm => `<th class="n">${esc(mesCorto(mm))}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody><tr>
     ${ms.map(mm => AMT('rsm:' + E.x.id + mm, E.nom + ' · ' + mesTxt(mm), ventaMes(E, mm), mm === ym)).join('')}${AMT('rsm:' + E.x.id + 'T', E.nom + ' · total', ms.reduce((t, mm) => t + ventaMes(E, mm), 0), true)}</tr></tbody></table></div>
-    <p class="small muted">Todo el contrato (arriendo + movilización + desmovilización) se reparte en los meses del servicio según los días de cada mes (3 meses completos = ÷3). Si se registra una prórroga, se reparte también en los meses nuevos. Es la vista de venta para gerencia; el cobro real al cliente puede ser al final.</p>`;
+    <h3 style="font-size:13px;margin:12px 0 4px;color:var(--navy)">Cálculo de ${esc(mesTxt(ym))}</h3><div class="small">${calcMesTxt(E, ym).map(t => '• ' + esc(t)).join('<br>') || 'Sin venta en el mes.'}</div>
+    <p class="small muted">${esc(REGLA_TXT)}</p>`;
   $('modal').hidden = false; try { markSel(); } catch (e) {}
 }
 let GEST = null, GPER = 'mes', GSETS = {}, GLIN = '';
@@ -1668,7 +1700,7 @@ function icResumen(tipo, ym) {   // detalle de cada indicador del InterCo; todos
   const XS = icExtSin(ym);
   const tExs = () => tb(['Equipo', 'Mandante', 'Valor real del mes', 'Valor sin operador'], XS.R.map(a => `<tr><td><b>${esc(a.E.x.eq || a.E.nom)}</b><div class="cap">${esc(a.E.x.pat || '')}</div></td><td class="n">${esc(a.E.x.mand || '')}</td><td class="n">${AMS('icx:' + ym + ':' + a.E.x.id, (a.E.x.eq || a.E.nom) + ' · ' + mesCorto(ym), a.v)}</td><td class="n">${a.sin != null ? AMS('icxs:' + ym + ':' + a.E.x.id, (a.E.x.eq || a.E.nom) + ' · sin operador ' + mesCorto(ym), a.sin) : '<span style="color:#b3261e">sin dato</span>'}<div class="cap">${esc(a.met)}</div></td></tr>`),
     `<tr><td colspan="2"><b>Total</b></td><td class="n"><b>${AMS('ic:ext:' + ym, 'Venta externa maquinaria · ' + mesTxt(ym), ext)}</b></td><td class="n"><b>${AMS('ic:exs:' + ym, 'Venta externa sin operador · ' + mesTxt(ym), XS.tot)}</b></td></tr>`);
-  const nota = '<p class="cap">Venta externa = arriendos a clientes externos, repartida por los días del mes (vista de control, no es la venta para la meta de ventas). Pinche cualquier monto para sumarlo en la calculadora.</p>';
+  const nota = '<p class="cap">Venta externa = arriendos a clientes externos, con el mismo cálculo por día del resumen gerencial (vista de control, no es la venta para la meta de ventas). Pinche cualquier monto para sumarlo en la calculadora.</p>';
   let tit = '', html = '';
   if (tipo === 'ext') { tit = `🟢 Venta externa de maquinaria · ${mesTxt(ym)}`; html = tExt() + nota; }
   else if (tipo === 'exs') { tit = `🟩 Venta externa valorizada sin operador · ${mesTxt(ym)}`; html = tExs() + '<p class="cap">Arriendos con operador: días en arriendo del mes ÷ días del mes × valor mensual sin operador de la lista de la flota (' + IC_HM + ' HM × $/HM, o la tarifa mensual). Arriendos sin operador: su valor real. Sirve para comparar con el InterCo, que también va sin operador.</p>'; }
@@ -1995,6 +2027,7 @@ async function loadLive() {
     data.edp.forEach((e, i) => { e.i = i; });
     LIVE = true;
     try { PERG = await api('rpc/periodos_gerencial', {method: 'POST', body: '{}'}); if (!Array.isArray(PERG) || (PERG[0] && !('modalidad' in PERG[0]))) PERG = null; } catch (e) { if (e.message === 'SESSION') throw e; PERG = null; }
+    try { EDPV = await api('rpc/edps_venta', {method: 'POST', body: '{}'}); if (!Array.isArray(EDPV)) EDPV = null; } catch (e) { if (e.message === 'SESSION') throw e; EDPV = null; }
     $('upBtn').hidden = true; $('hist').hidden = true;
     if ($('goApp')) $('goApp').hidden = !ADMIN;
     render({file: 'datos en vivo de la app de gestión', loaded: nowTxt(new Date()), data});
