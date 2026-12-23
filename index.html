@@ -476,12 +476,13 @@ function stack(el, segs, lg) {
 }
 
 /* ---------- render ---------- */
-const hesChip = h => ({'Recibida':'c-green','Solicitada':'c-amber','Por solicitar':'c-red','EDP no enviado':'c-grey'}[h] || 'c-grey');
+const hesChip = h => ({'No requiere (facturado)':'c-green','Recibida':'c-green','Solicitada':'c-amber','Por solicitar':'c-red','EDP no enviado':'c-grey'}[h] || 'c-grey');
 const cobChip = h => ({'Pagado':'c-green','Facturado por cobrar':'c-blue','Enviado sin factura':'c-amber','Por enviar':'c-grey'}[h] || 'c-grey');
 let STATE = null;
 
 function render(state) {
   STATE = state;
+  (state.data.edp || []).forEach(e => { if (e.nFac !== '' && e.nFac != null && (e.hes === 'Por solicitar' || e.hes === 'Solicitada')) { e.hes = 'No requiere (facturado)'; if (e.cobro === 'Enviado sin factura') e.cobro = 'Facturado por cobrar'; } });   // con N° de factura la HES ya no se espera
   if (location.hash === '#reporte') { history.replaceState(null, '', location.pathname + location.search); setTimeout(() => openReporte(), 300); }
   const {edp, ventas, cartera, warn} = state.data;
   $('empty').hidden = true; $('dash').hidden = false;
@@ -517,7 +518,7 @@ function render(state) {
   donut($('chMix'), [{key: 'arriendo', label: 'Arriendo de maquinaria', value: arr, color: C.navy, fmt: mm}, {key: 'servicios', label: 'Servicios', value: serv, color: C.sky, fmt: mm}], mm(vend), 'total vendido');
   const hc = h => edp.filter(e => e.hes === h).length;
   donut($('chHes'), [{key: 'hes:Recibida', label: 'Recibidas', value: hc('Recibida'), color: C.green}, {key: 'hes:Solicitada', label: 'HES en emisión', value: hc('Solicitada'), color: C.amber},
-    {key: 'hes:Por solicitar', label: 'Esperando aprobación', value: hc('Por solicitar'), color: C.red}, {key: 'hes:EDP no enviado', label: 'EDP no enviado', value: hc('EDP no enviado'), color: C.grey}], String(edp.length), 'EDP registrados');
+    {key: 'hes:Por solicitar', label: 'Esperando aprobación', value: hc('Por solicitar'), color: C.red}, {key: 'hes:EDP no enviado', label: 'EDP no enviado', value: hc('EDP no enviado'), color: C.grey}].concat(hc('No requiere (facturado)') ? [{key: 'hes:No requiere (facturado)', label: 'Facturado sin HES', value: hc('No requiere (facturado)'), color: C.green}] : []), String(edp.length), 'EDP registrados');
   const cs = h => sum(edp.filter(e => e.cobro === h), e => e.neto);
   stack($('chCobro'), [{key: 'cob:Pagado', label: 'Pagado', value: cs('Pagado'), color: C.green}, {key: 'cob:Facturado por cobrar', label: 'Facturado por cobrar', value: cs('Facturado por cobrar'), color: C.blue},
     {key: 'cob:Enviado sin factura', label: 'Enviado sin factura', value: cs('Enviado sin factura'), color: C.amber}, {key: 'cob:Por enviar', label: 'Por enviar', value: cs('Por enviar'), color: C.grey}], $('lgCobro'));
@@ -791,6 +792,7 @@ const mesSum = (ym, k) => { const d = dU(ym + '-01'); d.setUTCMonth(d.getUTCMont
 const finMesU = ym => { const d = dU(ym + '-01'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return ymdU(d); };
 // Duración de un período sin fecha "hasta": por hora = horas / base mensual × 30 días; por día = días; por mes = meses × 30; global = hasta la fecha de término
 const HMES = 180;   // horas de un mes de arriendo (base mensual estándar)
+const PRORR_DESDE = '2026-12-22';   // Finanzas (dic-2026): los períodos que parten desde esta fecha se reparten por día (valor ÷ días del período × días en el mes; abierto = 30 días); mov./desmov. dentro de su período
 function tramosEquipo(x) {
   const pers = (x.per || []).filter(p => +p.monto > 0), out = [];
   pers.forEach((p, i) => {
@@ -801,7 +803,7 @@ function tramosEquipo(x) {
     if (!d2) {
       const ult = i === pers.length - 1;
       if (ult && x.modalidad === 'global' && x.fin && x.fin >= d1) d2 = x.fin;   // en arriendos por hora/día/mes el "vigente hasta" puede estar desactualizado: se usa la duración del período
-      else { const c = +p.cant || 0, dias = x.modalidad === 'hora' ? Math.round(c / HMES * 30) : x.modalidad === 'dia' ? Math.round(c) : x.modalidad === 'mes' ? Math.round(c * 30) : 30;
+      else { const c = +p.cant || 0, dias = x.modalidad === 'hora' ? (d1 >= PRORR_DESDE && c < HMES * 1.5 ? 30 : Math.round(c / HMES * 30)) : x.modalidad === 'dia' ? Math.round(c) : x.modalidad === 'mes' ? Math.round(c * 30) : 30;
         d2 = addDU(d1, Math.max(1, dias) - 1); est = true; }
     }
     if (d2 < d1) d2 = d1;
@@ -820,6 +822,10 @@ function tramosEquipo(x) {
 const nCiclos = t => Math.max(1, Math.round(diasU(t.d1, t.d2) / 30));
 function pesosTramo(t) {
   if (t._w) return t._w;
+  if (t.d1 >= PRORR_DESDE) {   // regla de Finanzas: proporcional por día del período
+    const w = {}, L = diasU(t.d1, t.d2); let m = t.d1.slice(0, 7);
+    for (let k = 0; k < 60 && m <= t.d2.slice(0, 7); k++) { const m1 = m + '-01', m2 = finMesU(m), a = t.d1 > m1 ? t.d1 : m1, b = t.d2 < m2 ? t.d2 : m2; if (a <= b) w[m] = diasU(a, b) / L; m = mesSum(m, 1); }
+    t._w = w; return w; }
   if (t.nMeses >= 2) {   // contrato de varios meses de horas (540 h = 3 meses): partes iguales desde el mes de inicio (dic, ene, feb)
     const w = {}; for (let k = 0; k < t.nMeses; k++) w[mesSum(t.d1.slice(0, 7), k)] = 1 / t.nMeses; t._w = w; return w; }
   const raw = {}; let m = t.d1.slice(0, 7), tot = 0;
@@ -831,13 +837,16 @@ function pesosTramo(t) {
 // (vista de gerencia: 15 M de arriendo + 3 M de movilización en 3 meses = 6 M por mes).
 function pesosMov(E) {
   if (E._wm) return E._wm; const w = {}; let n = 0;
-  E.tr.forEach(t => { const pw = pesosTramo(t), d = diasU(t.d1, t.d2); Object.entries(pw).forEach(([m, x]) => { w[m] = (w[m] || 0) + x * d; n += x * d; }); });
+  E.tr.filter(t => t.d1 < PRORR_DESDE).forEach(t => { const pw = pesosTramo(t), d = diasU(t.d1, t.d2); Object.entries(pw).forEach(([m, x]) => { w[m] = (w[m] || 0) + x * d; n += x * d; }); });
   Object.keys(w).forEach(m => { w[m] = n ? w[m] / n : 0; }); E._wm = w; return w;
 }
 function ventaMes(E, ym) {   // venta de un equipo en el mes: parte igual de cada período + parte igual de la movilización y desmovilización
   let v = 0;
   E.tr.forEach(t => { const w = pesosTramo(t); if (w[ym]) v += t.monto * w[ym]; });
-  const mv = (+E.x.mov || 0) + (+E.x.desmov || 0); if (mv) v += mv * (pesosMov(E)[ym] || 0);
+  if (E.tr[0].d1 >= PRORR_DESDE) {   // regla de Finanzas: movilización dentro del primer período; desmovilización dentro del último (si el contrato tiene término conocido)
+    const t0 = E.tr[0], tz = E.tr[E.tr.length - 1], fijo = E.x.estado === 'terminado' || E.x.modalidad !== 'hora' || tz.nMeses >= 2;
+    v += (+E.x.mov || 0) * (pesosTramo(t0)[ym] || 0) + (fijo ? (+E.x.desmov || 0) * (pesosTramo(tz)[ym] || 0) : 0);
+  } else { const mv = (+E.x.mov || 0) + (+E.x.desmov || 0); if (mv) v += mv * (pesosMov(E)[ym] || 0); }
   return v;
 }
 function equiposRes() {
