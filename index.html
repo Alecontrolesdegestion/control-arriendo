@@ -883,7 +883,8 @@ const fdU = x => x ? x.slice(8, 10) + '-' + x.slice(5, 7) + '-' + x.slice(0, 4) 
 function equiposRes() {
   return (PERG || []).map(x => { const tr = tramosEquipo(x); const ini = tr.length ? tr[0].d1 : x.ini, fin = tr.length ? tr[tr.length - 1].d2 : x.fin;
     const activo = ['palabra', 'con_oc'].includes(x.estado);
-    const total = tr.reduce((t, r) => t + r.monto, 0) + (+x.mov || 0) + (+x.desmov || 0);
+    let total = tr.reduce((t, r) => t + r.monto, 0) + (+x.mov || 0) + (+x.desmov || 0);
+    if (x.estado === 'terminado' && Array.isArray(EDPV)) { const ev = EDPV.filter(e => e.arr === x.id); if (ev.length) total = ev.reduce((t, e) => t + (+e.monto || 0), 0); }   // terminado: lo realmente cobrado en sus EDP (incluye "otros")
     return {x, tr, ini, fin, activo, total, serv: !!x.serv, nom: x.pat || String(x.eq).split(' ')[0], estFin: tr.length ? tr[tr.length - 1].est : false};
   }).filter(E => E.tr.length);
 }
@@ -930,7 +931,12 @@ function renderResumen() {
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="kadd" data-k="rsk:${key}:m:${ym}" data-l="${lab} · ${esc(mesTxt(ym))}" data-v="${Math.round(v)}">＋ mes</button><button type="button" class="kadd" data-k="rsk:${key}:a:${ym}" data-l="${lab} · acumulado ${anio}" data-v="${Math.round(a)}">＋ acumulado</button><button type="button" class="kadd" data-k="rsk:${key}:s:${ymSig}" data-l="${lab} · ${esc(mesTxt(ymSig))}" data-v="${Math.round(p)}">＋ ${esc(mesCorto(ymSig))}</button></div></div>`;
   // fila por equipo
   const actual = E => E.tr.find(t => t.d1 <= hoy && hoy <= t.d2) || E.tr.filter(t => t.d1 > hoy)[0] || E.tr[E.tr.length - 1];
-  const disp = E => { if (!E.activo) return `<span class="disp ok">Disponible${E.x.estado === 'terminado' && E.fin ? ' (terminó ' + mqF(E.fin) + ')' : ''}</span>`;
+  const enTal = E => { try { const p = ocN(E.x.pat); return p && Array.isArray(TALL) ? TALL.find(t => ocN(t.patente) === p && !t.venta) : null; } catch (e) { return null; } };   // estado actual según la planilla de taller
+  const disp = E => { if (!E.activo) { const t = enTal(E), fin = E.x.estado === 'terminado' && E.fin ? ' (terminó ' + mqF(E.fin) + ')' : '';
+      if (t && t.estado === 'taller') return `<span class="disp pr">No disponible, en taller${fin}</span>`;
+      if (t && t.estado === 'fuera_servicio') return `<span class="disp pr">Fuera de servicio${fin}</span>`;
+      if (t && t.estado === 'en_uso') return `<span class="disp">En uso${t.mandante ? ' · ' + esc(t.mandante) : ''}${fin}</span>`;
+      return `<span class="disp ok">Disponible${fin}</span>`; }
     const d = addDU(E.fin, 1); if (E.serv) return `<span class="disp ${E.estFin ? 'pr' : ''}">En curso, termina el ${mqF(E.fin)}${E.estFin ? ' (estimado)' : ''}</span>`;
     return `<span class="disp ${E.estFin ? 'pr' : ''}">En ${esc(E.x.mand || 'faena')} hasta ${mqF(E.fin)}${E.estFin ? ' (estimado)' : ''}<br>Disponible desde ${mqF(d)}, salvo prórroga</span>`; };
   const logoDe = nom => { try { const it = (UBIC && UBIC.snap && UBIC.snap.items || []).find(i => i.mand === nom); return it && UBIC.logos ? UBIC.logos[it.mid] : null; } catch (e) { return null; } };
