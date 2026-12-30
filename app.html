@@ -270,6 +270,7 @@ async function loadAll() {
   D.hasLinea = (D.licitaciones || []).some(l => 'linea' in l);
   D.hasMaqL = (D.licitaciones || []).some(l => 'monto_maquinaria' in l);
   D.hasFOC = (D.periodos || []).some(p => 'fecha_oc' in p);
+  D.hasOCP = (D.periodos || []).some(p => 'oc_desde' in p);   // período oficial de la OC (sql/54)
   D.hasHitos = (D.licitaciones || []).some(l => 'fecha_limite_oferta' in l);
   D.hasTram = (D.licitaciones || []).some(l => 'tramites' in l);
   D.hasHora = (D.licitaciones || []).some(l => 'hora_limite_oferta' in l);
@@ -288,6 +289,25 @@ const esPruebaArr = a => /prueba/i.test([a.descripcion, a.notas, ((D.mandantes |
 const chipPrueba = '<span class="chip c-test">🧪 PRUEBA</span>';
 const verU = (a, v, d = 0) => a.modalidad === 'mes' ? nf(v * 30) : nf(v, d);            // los meses se muestran en días
 const uVer = a => a.modalidad === 'mes' ? 'días' : unidadMod(a.modalidad);
+
+/* ---------------- Período oficial de la OC: ¿1 o 2 EDP? ---------------- */
+const finMesD = d => { const x = new Date(dUTC(d.slice(0, 7) + '-01')); x.setUTCMonth(x.getUTCMonth() + 1); x.setUTCDate(0); return x.toISOString().slice(0, 10); };
+const ocSug = d => d ? {d: d.slice(0, 7) + '-01', h: finMesD(d)} : {d: '', h: ''};   // las OC de Fenix son por mes calendario
+const MES_N = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const mesAnt = d => { const y = +d.slice(0, 4), m = +d.slice(5, 7) - 1; return m ? MES_N[m - 1] + ' ' + y : 'diciembre ' + (y - 1); };
+const hrsH = h => { const d = (+h.h_fin || 0) - (+h.h_ini || 0); return h.h_fin != null && h.h_ini != null && d > 0 ? d : 0; };
+const hrsEntre = (c, d1, d2) => Math.round(c.hor.filter(h => h.fecha >= d1 && (!d2 || h.fecha <= d2)).reduce((t, h) => t + hrsH(h), 0) * 10) / 10;
+const nOcEdp = (e, desde) => { const oc = String(e.oc || '').trim(); if (!oc) return null;   // N° del EDP dentro de su OC (00001, 00002…)
+  const L = D.edps.filter(x => String(x.oc || '').trim() === oc && x.id !== e.id && (x.desde || '') < (desde ?? e.desde ?? '')); return String(L.length + 1).padStart(5, '0'); };
+function ocCruce(a, c, p) {   // el uso del período se sale del rango de su OC → hay que cobrarlo en 2 EDP
+  if (!p || !p.oc_desde || !p.oc_hasta || !p.desde || a.modalidad === 'global') return null;
+  const fin = p.hasta || todayISO();
+  if (a.modalidad === 'hora') { const fuera = c.hor.filter(h => h.fecha >= p.desde && h.fecha <= fin && hrsH(h) > 0 && (h.fecha > p.oc_hasta || h.fecha < p.oc_desde));
+    if (!fuera.length) return null; }
+  else if (!(fin > p.oc_hasta || p.desde < p.oc_desde)) return null;
+  const antes = p.desde < p.oc_desde, cut = antes ? addDays(p.oc_desde, -1) : p.oc_hasta, d2 = addDays(cut, 1);   // corte: el borde de la OC que cruza el período (inicio o término)
+  return {p, cut, d1: p.desde, h1: cut, hrs1: a.modalidad === 'hora' ? hrsEntre(c, p.desde, cut) : null, d2, h2: p.hasta || null, hrs2: a.modalidad === 'hora' ? hrsEntre(c, d2, p.hasta) : null, antes};
+}
 
 /* ---------------- Cálculos por arriendo ---------------- */
 function calc(a) {
@@ -323,7 +343,10 @@ function calc(a) {
     {   // EDP del período en curso: un período por hora de un solo EDP (ej. prórroga de 240 h) se cobra completo en un EDP; si es de varios meses (≥1,5 × mínimo) sigue el mínimo mensual
       const ini = prev ? addDays(prev, 1) : (a.fecha_inicio || null);
       const pa = (ini && pers.find(p => p.desde && p.desde <= ini && (!p.hasta || p.hasta >= ini))) || (ini && pers.find(p => p.desde && p.desde > ini)) || pers[pers.length - 1];
-      if (pa && +pa.cantidad > 0 && +pa.cantidad < base0 * 1.5) { base = +pa.cantidad; baseEf = base; }
+      if (pa && +pa.cantidad > 0 && +pa.cantidad < base0 * 1.5) { base = +pa.cantidad; baseEf = base;
+        const ya = edps.filter(e => e.hasta && prev && e.hasta <= prev && e.desde && e.desde >= pa.desde && (!pa.hasta || e.desde <= pa.hasta)).reduce((t, e) => t + (+e.cantidad || 0), 0);
+        if (ya > 0 && ya < base) { base = Math.round((base - ya) * 10) / 10; baseEf = base; }   // período cobrado en 2 EDP (OC por mes): el 2° completa lo que falta de la base
+      }
     }
     if (a.descuenta_fallas) {   // mínimo proporcional: se descuenta base/30 por cada día de falla Terracop o taller del período en curso
       diasFalla = nDias(hor.filter(h => ['falla_terracop', 'taller'].includes(h.estado) && (!prev || h.fecha > prev)));
@@ -383,6 +406,15 @@ function alertas() {
     }
     if (activo && a.modalidad !== 'global') c.pers.filter(p => p.hasta && p.hasta < hoy && !c.edps.some(e => e.periodo_id === p.id || (e.hasta && e.hasta >= p.hasta))).forEach(p =>   // período ya cerrado (ej. al prorrogar) que no tiene EDP
       L.push({lv: 'red', ic: '🔴', t: `<b>${nom}</b> (${m}): el período ${p.n} (${p.tipo === 'inicial' ? 'inicial' : 'prórroga'}, ${fd(p.desde)} al ${fd(p.hasta)}) ya terminó y <b>no tiene EDP</b>. <b>Confeccionar el EDP del período ${p.n}</b>. ${link}`}));
+    if (activo && D.hasOCP) c.pers.filter(p => p.estado === 'con_oc').forEach(p => {   // período de la OC: ¿1 o 2 EDP?
+      const per = `período ${p.n} (${fd(p.desde)}${p.hasta ? ' al ' + fd(p.hasta) : ', en curso'})`, cobrado = c.edps.some(e => e.hasta && p.hasta && e.hasta >= p.hasta);
+      if (!p.oc_desde || !p.oc_hasta) return cobrado ? null : L.push({lv: 'amber', ic: '🗓️', t: `<b>${nom}</b> (${m}): el ${per} tiene la OC ${esc(p.oc || '')} <b>sin su período oficial</b>. Anote las fechas "desde / hasta" que dice la OC (pestaña Períodos → Editar) para saber si va en 1 o 2 EDP. ${link}`});
+      const x = ocCruce(a, c, p); if (!x) return;
+      const mal = c.edps.find(e => !e.factura && e.desde && e.hasta && e.desde <= x.cut && e.hasta > x.cut && e.desde >= p.desde);
+      if (mal) return L.push({lv: 'red', ic: '✂️', t: `<b>${nom}</b> (${m}): el EDP N° ${mal.n} (${fd(mal.desde)} al ${fd(mal.hasta)}) <b>se sale del período de la OC ${esc(p.oc || '')}</b> (${fd(p.oc_desde)} al ${fd(p.oc_hasta)}) y el mandante lo puede observar. <b>Divídalo en 2 EDP</b>: uno del ${fd(x.d1)} al ${fd(x.cut)}${x.hrs1 != null ? ` (${nf(x.hrs1, 1)} h trabajadas)` : ''} y otro desde el ${fd(x.d2)}; juntos suman ${nf(+p.cantidad || 0)} ${unidadMod(a.modalidad)} y lo que sobre pasa al período siguiente. ${link}`});
+      if (cobrado || c.edps.some(e => e.hasta === x.cut)) return;   // el 1° ya está hecho; el 2° lo pide el aviso normal del período
+      L.push({lv: 'orange', ic: '✂️', t: `<b>${nom}</b> (${m}): el ${per} <b>se sale del período de la OC ${esc(p.oc || '')}</b> (${fd(p.oc_desde)} al ${fd(p.oc_hasta)}). <b>Hay que generar 2 EDP</b>: EDP 1 del ${fd(x.d1)} al ${fd(x.cut)}${x.hrs1 != null ? ` (${nf(x.hrs1, 1)} h)` : ''} y EDP 2 desde el ${fd(x.d2)} con lo que falta para las ${nf(+p.cantidad || 0)} ${unidadMod(a.modalidad)}. ${link}`});
+    });
     if (activo && a.modalidad !== 'hora' && a.conteo_dias === 'reportados' && c.ultimo && days(c.ultimo, hoy) > 2) L.push({lv: 'blue', ic: '📋', t: `<b>${nom}</b>: último reporte diario registrado el ${fd(c.ultimo)}. ${link}`});
     if (activo && c.diasFin != null && a.modalidad !== 'hora') {   // por hora: el término lo marcan las horas, no la fecha
       if (c.diasFin < 0) L.push({lv: 'red', ic: '⏰', t: `<b>${nom}</b> (${m}): el período venció el ${fd(a.fecha_fin)}. Registrar prórroga o terminar servicio. ${link}`});
@@ -744,7 +776,7 @@ function vArriendo(id) {
     T.querySelectorAll('[data-eh]').forEach(b => b.onclick = () => editHoro(a, byId('horometros', b.dataset.eh)));
   } else if (tabA === 'per') {
     T.innerHTML = `<div class="card tw"><table><thead><tr><th>N°</th><th>Tipo</th><th class="n">Cantidad</th><th class="n">Tarifa</th><th class="n">Monto</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>OC</th><th></th></tr></thead><tbody>
-      ${c.pers.map(p => `<tr><td>${p.n}</td><td>${p.tipo === 'inicial' ? 'Inicial' : 'Prórroga'}</td><td class="n">${nf(p.cantidad, 1)}</td><td class="n">${clp(p.tarifa)}</td><td class="n">${clp((+p.cantidad || 0) * (+p.tarifa || 0))}</td><td>${fd(p.desde)}</td><td>${fd(p.hasta)}</td><td>${p.estado === 'con_oc' ? '<span class="chip c-blue">Con OC</span>' : '<span class="chip c-orange">Sin OC</span>'}</td><td>${esc(p.oc || '')}</td><td><button class="sm" data-ep="${p.id}">Editar</button></td></tr>`).join('') || '<tr><td colspan="10" class="muted">Sin períodos.</td></tr>'}
+      ${c.pers.map(p => `<tr><td>${p.n}</td><td>${p.tipo === 'inicial' ? 'Inicial' : 'Prórroga'}</td><td class="n">${nf(p.cantidad, 1)}</td><td class="n">${clp(p.tarifa)}</td><td class="n">${clp((+p.cantidad || 0) * (+p.tarifa || 0))}</td><td>${fd(p.desde)}</td><td>${fd(p.hasta)}</td><td>${p.estado === 'con_oc' ? '<span class="chip c-blue">Con OC</span>' : '<span class="chip c-orange">Sin OC</span>'}</td><td>${esc(p.oc || '')}${D.hasOCP && p.oc ? (p.oc_desde ? `<div class="small muted">OC: ${fd(p.oc_desde)} al ${fd(p.oc_hasta)}</div>` : '<div class="small" style="color:#9a5b00">falta período de la OC</div>') : ''}</td><td><button class="sm" data-ep="${p.id}">Editar</button></td></tr>`).join('') || '<tr><td colspan="10" class="muted">Sin períodos.</td></tr>'}
       </tbody></table></div>`;
     T.querySelectorAll('tbody tr').forEach((tr, i) => { const p = c.pers[i]; if (!p || p.tipo !== 'prorroga' || p.estado !== 'con_oc' || D.sinLic) return;
       const reg = licDePeriodo(p), ultimo = p === c.pers[c.pers.length - 1], nueva = !p.creado || String(p.creado).slice(0, 10) >= '2026-11-18' || (p.desde || '') >= '2026-11-01';   // las anteriores ya vienen en el Excel importado
@@ -757,7 +789,7 @@ function vArriendo(id) {
     T.querySelectorAll('[data-ep]').forEach(b => b.onclick = () => formPeriodo(a, byId('periodos', b.dataset.ep)));
   } else if (tabA === 'edp') {
     T.innerHTML = `<div class="card tw"><table><thead><tr><th>N°</th><th>Período</th><th class="n">Cant.</th><th class="n">Monto neto</th><th>Estado</th><th>Envío</th><th>${a.requiere_hes ? 'HES' : 'Aprobación'}</th><th>Finanzas</th><th></th></tr></thead><tbody>
-      ${c.edps.map(e => `<tr><td>${e.n}</td><td class="small">${fd(e.desde)} – ${fd(e.hasta)}</td><td class="n">${nf(e.cantidad, 1)}</td><td class="n">${clp(c.monto(e))}${+e.monto_mov ? '<div class="small muted">incl. mov.</div>' : ''}${+e.monto_desmov ? '<div class="small muted">incl. desmov.</div>' : ''}</td>
+      ${c.edps.map(e => `<tr><td>${e.n}${nOcEdp(e) ? `<div class="small muted" title="N° del EDP dentro de su OC">OC ${esc(String(e.oc).trim())} · N° ${nOcEdp(e)}</div>` : ''}</td><td class="small">${fd(e.desde)} – ${fd(e.hasta)}</td><td class="n">${nf(e.cantidad, 1)}</td><td class="n">${clp(c.monto(e))}${+e.monto_mov ? '<div class="small muted">incl. mov.</div>' : ''}${+e.monto_desmov ? '<div class="small muted">incl. desmov.</div>' : ''}</td>
       <td>${({borrador: '<span class="chip">Por enviar</span>', enviado: '<span class="chip c-blue">Enviado</span>', aprobado: '<span class="chip c-green">Aprobado</span>', observado: '<span class="chip c-red">Observado</span>'})[e.estado] || esc(e.estado)}</td>
       <td>${fd(e.fecha_envio)}</td>
       <td>${a.requiere_hes ? (e.hes_estado === 'recibida' ? '<span class="chip c-green">N° ' + esc(e.hes_numero || '') + '</span>' : e.hes_estado === 'solicitada' ? '<span class="chip c-orange">Aprobado · HES en emisión</span>' : e.hes_estado === 'no_aplica' ? '—' : e.estado === 'borrador' ? '<span class="chip">—</span>' : '<span class="chip c-amber">Esperando aprobación</span>') : esc(e.aprobacion || '—')}</td>
@@ -917,7 +949,8 @@ function formPeriodo(a, p) {
     <div><label>Desde</label><input type="date" id="pD" value="${p.desde || ''}"></div>
     <div><label>Hasta</label><input type="date" id="pH" value="${p.hasta || ''}"></div>
     <div><label>Estado</label><select id="pE"><option value="palabra" ${p.estado !== 'con_oc' ? 'selected' : ''}>Adjudicado sin OC</option><option value="con_oc" ${p.estado === 'con_oc' ? 'selected' : ''}>Con OC / SolPed</option></select></div>
-    <div><label>N° OC / SolPed</label><input id="pO" value="${esc(p.oc || '')}"></div></div>
+    <div><label>N° OC / SolPed</label><input id="pO" value="${esc(p.oc || '')}"></div>${D.hasOCP ? `<div><label title="Las fechas que dice la OC (ej. 01-11 al 30-11). Con ellas la app sabe si el cobro va en 1 o 2 EDP">Período de la OC: desde</label><input type="date" id="pOD" value="${p.oc_desde || (p.oc ? ocSug(p.desde).d : '')}"></div><div><label>Período de la OC: hasta</label><input type="date" id="pOH" value="${p.oc_hasta || (p.oc ? ocSug(p.desde).h : '')}"></div>` : ''}</div>
+    ${D.hasOCP && p.oc && !p.oc_desde ? '<div class="small" style="margin-top:6px;color:#9a5b00">Fechas sugeridas: el mes calendario del período. Corríjalas si la OC dice otra cosa.</div>' : ''}
     <div style="margin-top:10px"><label>Notas</label><input id="pN" value="${esc(p.notas || '')}"></div>
     <div class="mf"><button class="dan" id="pDel">Eliminar</button><span class="sp"></span><button id="pCan">Cancelar</button><button class="pri" id="pOk">Guardar</button></div>`);
   $('pCan').onclick = closeModal;
@@ -925,10 +958,11 @@ function formPeriodo(a, p) {
   $('pOk').onclick = () => {
     const d = val('pD') || null, h = val('pH') || null, otros = calc(a).pers;
     if (d && h && h < d) return alert('La fecha "Hasta" no puede ser anterior a "Desde".');
+    if (D.hasOCP && val('pOD') && val('pOH') && val('pOH') < val('pOD')) return alert('En el período de la OC, "hasta" no puede ser anterior a "desde".');
     const x = cruceFechas(otros.filter(o => o.hasta || o.n > p.n), d, h, p.id);
     if (x) return alert(`Las fechas se cruzan con el período ${x.n} (${txtRango(x)}).\n\nCada período debe partir el día siguiente al término del anterior. Corrija las fechas.`);
     guardarPer(); };
-  const guardarPer = () => guardar(() => upd('periodos', p.id, {cantidad: num(val('pC')), tarifa: num(val('pT')), desde: val('pD') || null, hasta: val('pH') || null, estado: val('pO') ? 'con_oc' : val('pE'), oc: val('pO') || null, notas: val('pN') || null}), 'Período guardado');
+  const guardarPer = () => guardar(() => upd('periodos', p.id, Object.assign({cantidad: num(val('pC')), tarifa: num(val('pT')), desde: val('pD') || null, hasta: val('pH') || null, estado: val('pO') ? 'con_oc' : val('pE'), oc: val('pO') || null, notas: val('pN') || null}, val('pO') ? (D.hasOCP ? {oc_desde: val('pOD') || null, oc_hasta: val('pOH') || null} : {}) : (D.hasOCP ? {oc_desde: null, oc_hasta: null} : {}))), 'Período guardado');
 }
 
 /* prórroga con OC → venta en el registro comercial (Gestión) */
@@ -950,14 +984,16 @@ function formProrroga(a) {
     <div><label>Tarifa</label><input id="rT" inputmode="numeric" value="${a.tarifa ?? ''}"></div>
     <div><label>Desde</label><input type="date" id="rD" value="${desde}"></div>
     <div><label>Hasta ${a.modalidad === 'hora' ? '(déjelo vacío: por hora lo marcan las horas)' : ''}</label><input type="date" id="rH" value="${a.modalidad === 'hora' ? '' : addDays(desde, a.modalidad === 'dia' ? c.base - 1 : 29)}"></div>
-    <div><label>N° OC (si ya llegó)</label><input id="rO"></div></div>
+    <div><label>N° OC (si ya llegó)</label><input id="rO"></div>${D.hasOCP ? `<div><label title="Las fechas que dice la OC (ej. 01-11 al 30-11). Con ellas la app sabe si el cobro va en 1 o 2 EDP">Período de la OC: desde</label><input type="date" id="rOD" value="${ocSug(desde).d}"></div><div><label>Período de la OC: hasta</label><input type="date" id="rOH" value="${ocSug(desde).h}"></div>` : ''}</div>
     ${lastP && !lastP.hasta ? `<div class="small" style="margin-top:6px;color:#1f4e79">El período ${lastP.n} quedará cerrado el día anterior al "Desde" de esta prórroga, para que las fechas no se crucen.</div>` : ''}
     <div class="mf"><button id="rCan">Cancelar</button><button class="pri" id="rOk">Crear prórroga</button></div>`);
   $('rCan').onclick = closeModal;
+  if (D.hasOCP) $('rD').onchange = () => { const g = ocSug(val('rD')); $('rOD').value = g.d; $('rOH').value = g.h; };
   $('rOk').onclick = () => {
     const d = val('rD'), h = val('rH') || null;
     if (!d) return alert('Indique la fecha "Desde" de la prórroga.');
     if (h && h < d) return alert('La fecha "Hasta" no puede ser anterior a "Desde".');
+    if (D.hasOCP && val('rOD') && val('rOH') && val('rOH') < val('rOD')) return alert('En el período de la OC, "hasta" no puede ser anterior a "desde".');
     if (lastP && lastP.desde && d <= lastP.desde) return alert(`La prórroga debe partir después del inicio del período ${lastP.n} (${fd(lastP.desde)}).`);
     const x = cruceFechas(c.pers.filter(o => o.hasta), d, h, null);
     if (x) return alert(`Las fechas se cruzan con el período ${x.n} (${txtRango(x)}). La prórroga debe partir el ${fd(addDays(x.hasta, 1))} o después.`);
@@ -965,7 +1001,7 @@ function formProrroga(a) {
   const crearPr = () => guardar(async () => {
     const oc = val('rO');
     if (lastP && !lastP.hasta) await upd('periodos', lastP.id, {hasta: addDays(val('rD'), -1)});   // cierra el período anterior
-    const np = await ins('periodos', {arriendo_id: a.id, n: (lastP ? lastP.n : 0) + 1, tipo: 'prorroga', cantidad: num(val('rC')), tarifa: num(val('rT')), desde: val('rD') || null, hasta: val('rH') || null, estado: oc ? 'con_oc' : 'palabra', oc: oc || null});
+    const np = await ins('periodos', {arriendo_id: a.id, n: (lastP ? lastP.n : 0) + 1, tipo: 'prorroga', cantidad: num(val('rC')), tarifa: num(val('rT')), desde: val('rD') || null, hasta: val('rH') || null, estado: oc ? 'con_oc' : 'palabra', oc: oc || null, ...(oc ? (D.hasOCP ? {oc_desde: val('rOD') || null, oc_hasta: val('rOH') || null} : {}) : {})});
     if (oc && np) await regProrroga(a, np);
     await upd('arriendos', a.id, {fecha_fin: val('rH') || a.fecha_fin});
   }, 'Prórroga creada');
@@ -976,10 +1012,13 @@ function formOC(a) {
   if (!pend.length) return alert('Todos los períodos ya tienen OC. Para cambiar un N° de OC, edítelo en la pestaña Períodos.');
   modal(`<h3>Registrar OC / SolPed</h3><div class="f">
     <div><label>Período</label><select id="oP">${pend.map(p => `<option value="${p.id}">Período ${p.n} (${p.tipo === 'inicial' ? 'inicial' : 'prórroga'}) ${fd(p.desde)}</option>`).join('')}</select></div>
-    <div><label>N° OC / SolPed</label><input id="oN"></div>${D.hasFOC ? `<div><label title="Mes en que la venta cuenta para su meta (Mis ventas)">Fecha de la OC</label><input type="date" id="oF" value="${todayISO()}"></div>` : ''}</div>
+    <div><label>N° OC / SolPed</label><input id="oN"></div>${D.hasOCP ? `<div><label title="Las fechas que dice la OC (ej. 01-11 al 30-11). Con ellas la app sabe si el cobro va en 1 o 2 EDP">Período de la OC: desde</label><input type="date" id="oOD" value="${ocSug(pend[0].desde).d}"></div><div><label>Período de la OC: hasta</label><input type="date" id="oOH" value="${ocSug(pend[0].desde).h}"></div>` : ''}${D.hasFOC ? `<div><label title="Mes en que la venta cuenta para su meta (Mis ventas)">Fecha de la OC</label><input type="date" id="oF" value="${todayISO()}"></div>` : ''}</div>
     <div class="mf"><button id="oCan">Cancelar</button><button class="pri" id="oOk">Guardar</button></div>`);
   $('oCan').onclick = closeModal;
-  $('oOk').onclick = () => { if (!val('oN')) return alert('Escriba el N° de OC.'); guardar(async () => { const pp = await upd('periodos', val('oP'), Object.assign({estado: 'con_oc', oc: val('oN')}, D.hasFOC && val('oF') ? {fecha_oc: val('oF')} : {})); if (pp && pp.tipo === 'prorroga') await regProrroga(a, pp); if (a.estado === 'palabra') await upd('arriendos', a.id, {estado: 'con_oc'}); }, 'OC registrada'); };
+  if (D.hasOCP) $('oP').onchange = () => { const p = byId('periodos', val('oP')), g = ocSug(p && p.desde); $('oOD').value = g.d; $('oOH').value = g.h; };
+  $('oOk').onclick = () => { if (!val('oN')) return alert('Escriba el N° de OC.'); if (D.hasOCP && val('oOD') && val('oOH') && val('oOH') < val('oOD')) return alert('En el período de la OC, "hasta" no puede ser anterior a "desde".');
+    if (D.hasOCP && (!val('oOD') || !val('oOH')) && !confirm('No anotó el período de la OC (desde / hasta).\n\nSin esas fechas la app no puede avisar si el cobro va en 2 EDP. ¿Guardar igual?')) return;
+    guardar(async () => { const pp = await upd('periodos', val('oP'), Object.assign({estado: 'con_oc', oc: val('oN')}, D.hasFOC && val('oF') ? {fecha_oc: val('oF')} : {}, (D.hasOCP ? {oc_desde: val('oOD') || null, oc_hasta: val('oOH') || null} : {}))); if (pp && pp.tipo === 'prorroga') await regProrroga(a, pp); if (a.estado === 'palabra') await upd('arriendos', a.id, {estado: 'con_oc'}); }, 'OC registrada'); };
 }
 
 function formTerminar(a) {
@@ -995,7 +1034,7 @@ function formTerminar(a) {
   };
 }
 
-let EDP_MIN = null, EDP_EXT = null;
+let EDP_MIN = null, EDP_EXT = null, EDP_OC = null;
 function formEdp(a, e, final) {
   const c = calc(a), nuevo = !e;
   if (nuevo) {
@@ -1009,6 +1048,22 @@ function formEdp(a, e, final) {
     e = {n: (last ? last.n : 0) + 1, desde, hasta: final ? a.fecha_fin : todayISO(), cantidad: cant, tarifa: a.tarifa, monto_mov: c.movCobrada ? 0 : (+a.movilizacion || 0),
       monto_desmov: final && !c.desmovCobrada ? (+a.desmovilizacion || 0) : 0, monto_otros: 0, estado: 'borrador', oc: per ? per.oc : '', periodo_id: per ? per.id : null,
       hes_estado: a.requiere_hes ? 'por_solicitar' : 'no_aplica'};
+    EDP_OC = null;
+    const pa = c.pers.find(p => p.desde && p.desde <= desde && (!p.hasta || p.hasta >= desde));   // período que se cobra
+    if (pa) Object.assign(e, {oc: pa.oc || '', periodo_id: pa.id});   // la OC del período que se cobra (no la del último período con OC)
+    const x = D.hasOCP && pa && pa.oc_hasta && !final ? ocCruce(a, c, pa) : null;
+    if (x) {
+      if (desde <= x.cut) {   // EDP 1: los días hasta el borde de la OC (solo las horas de esos días; lo arrastrado pasa al EDP 2)
+        const r1 = a.modalidad === 'hora' ? hrsEntre(c, desde, x.cut) : null;
+        Object.assign(e, {hasta: x.cut, oc: pa.oc || e.oc, periodo_id: pa.id}); if (r1 != null) e.cantidad = Math.min(r1, c.base);
+        EDP_EXT = null; EDP_OC = {k: 1, p: pa, r1, x};
+      } else if (c.edps.some(z => z.hasta === x.cut)) {   // EDP 2: los días restantes, completa la base
+        Object.assign(e, {hasta: pa.hasta || e.hasta, oc: pa.oc || e.oc, periodo_id: pa.id});
+        if (a.modalidad === 'hora') { const r2 = Math.round((c.arrastre + hrsEntre(c, desde, pa.hasta)) * 10) / 10;   // solo las horas de este período
+          e.cantidad = Math.min(r2, c.base); EDP_EXT = r2 > c.base + 0.05 ? {real: r2, base: c.base, extra: Math.round((r2 - c.base) * 10) / 10} : null; }
+        EDP_OC = {k: 2, p: pa, x, ya: Math.round((+pa.cantidad - c.base) * 10) / 10};
+      }
+    }
   }
   modal(`<h3>${nuevo ? (final ? 'EDP final' : 'Nuevo EDP') : 'EDP N° ' + e.n} · ${esc(a.descripcion)}</h3>
     <div class="f">
@@ -1032,11 +1087,20 @@ function formEdp(a, e, final) {
       <div><label>N° factura (opcional, Finanzas)</label><input id="eFa" value="${esc(e.factura || '')}"></div>
       <div><label>Fecha de pago (opcional, Finanzas)</label><input type="date" id="ePg" value="${e.fecha_pago || ''}"></div>
     </div>
+    ${nuevo && EDP_OC ? `<div class="msg" style="margin-top:10px;background:#fff4e5;border-left:4px solid #b45309;padding:8px 10px">✂️ <b>Período ${EDP_OC.p.n} en 2 EDP</b>: la OC ${esc(EDP_OC.p.oc || '')} cubre del ${fd(EDP_OC.p.oc_desde)} al ${fd(EDP_OC.p.oc_hasta)} y el uso se sale de ese rango.<br>${EDP_OC.k === 1
+      ? `Este es el <b>EDP 1</b>: del ${fd(e.desde)} al ${fd(EDP_OC.x.cut)}${EDP_OC.r1 != null ? `, <b>${nf(e.cantidad, 1)} h</b> trabajadas en esos días${EDP_OC.r1 > e.cantidad ? ` (se trabajaron ${nf(EDP_OC.r1, 1)} h; se cobra hasta la base)` : ''}` : ''}. Después cree el <b>EDP 2</b> con los días desde el ${fd(EDP_OC.x.d2)}: completará lo que falta para las ${nf(+EDP_OC.p.cantidad || 0)} ${unidadMod(a.modalidad)}.`
+      : `Este es el <b>EDP 2</b>: del ${fd(e.desde)}${e.hasta ? ' al ' + fd(e.hasta) : ''}. Ya se cobraron ${nf(EDP_OC.ya, 1)} ${unidadMod(a.modalidad)} en el EDP 1; este completa <b>${nf(c.base, 1)} ${unidadMod(a.modalidad)}</b> para llegar a ${nf(+EDP_OC.p.cantidad || 0)}. Lo que sobre pasa al período siguiente.`}</div>` : ''}
+    <div class="small" id="eNoc" style="margin-top:8px"></div>
+    <div class="small" id="eDocs" style="margin-top:4px;color:#1f4e79"></div>
     <div class="big" style="margin-top:12px" id="eTot"></div>
     <div style="margin-top:8px"><label>Notas</label><input id="eNo" value="${esc(e.notas || '')}"></div>
     <div class="mf">${!nuevo ? '<button class="dan" id="eDel">Eliminar</button><span class="sp"></span>' : ''}<button id="eCan">Cancelar</button><button class="pri" id="eOk">Guardar</button></div>`);
   const tot = () => { const ma = (num(val('eC')) || 0) * (num(val('eT')) || 0); const t = ma + (num(val('eMv')) || 0) + (num(val('eDm')) || 0) + (num(val('eOt')) || 0); $('eTot').textContent = `Neto ${clp(t)} · IVA ${clp(t * P('iva', 0.19))} · Total ${clp(t * (1 + P('iva', 0.19)))}`; };
   ['eC', 'eT', 'eMv', 'eDm', 'eOt'].forEach(i => $(i).oninput = tot); tot();
+  const infoOC = () => { const d = val('eD'), oc = val('eOc'), n = oc ? nOcEdp({id: e.id, oc}, d || '') : null;
+    $('eNoc').innerHTML = n ? `N° de este EDP dentro de la OC ${esc(oc)}: <b>N° ${n}</b>` : '';
+    $('eDocs').innerHTML = d ? `📎 Adjuntar: <b>F29 y F30-1 con período ${mesAnt(d)}</b> (mes anterior al cobrado; vale el período del documento, no su fecha de emisión; el F30-1 del servicio de este arriendo) + <b>report de horómetro</b>${EDP_OC ? ' (el mismo report del período completo en los 2 EDP; solo se divide el cobro)' : ''}.` : ''; };
+  ['eD', 'eOc'].forEach(i => $(i).addEventListener('input', infoOC)); $('eD').addEventListener('change', infoOC); infoOC();
   if ($('eHs') && $('eAp')) $('eAp').oninput = () => { if (val('eAp') && $('eHs').value === 'por_solicitar') $('eHs').value = 'solicitada'; if (val('eAp') && val('eE') === 'enviado') $('eE').value = 'aprobado'; };
   if ($('eHn')) $('eHn').oninput = () => { if (val('eHn')) { $('eHs').value = 'recibida'; if (!val('eHf')) $('eHf').value = todayISO(); } };
   $('eF').onchange = () => { if (val('eF') && val('eE') === 'borrador') $('eE').value = 'enviado'; };
