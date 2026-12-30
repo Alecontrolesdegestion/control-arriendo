@@ -1048,22 +1048,10 @@ function formEdp(a, e, final) {
     e = {n: (last ? last.n : 0) + 1, desde, hasta: final ? a.fecha_fin : todayISO(), cantidad: cant, tarifa: a.tarifa, monto_mov: c.movCobrada ? 0 : (+a.movilizacion || 0),
       monto_desmov: final && !c.desmovCobrada ? (+a.desmovilizacion || 0) : 0, monto_otros: 0, estado: 'borrador', oc: per ? per.oc : '', periodo_id: per ? per.id : null,
       hes_estado: a.requiere_hes ? 'por_solicitar' : 'no_aplica'};
-    EDP_OC = null;
-    const pa = c.pers.find(p => p.desde && p.desde <= desde && (!p.hasta || p.hasta >= desde));   // período que se cobra
-    if (pa) Object.assign(e, {oc: pa.oc || '', periodo_id: pa.id});   // la OC del período que se cobra (no la del último período con OC)
+    EDP_OC = null;   // solo aviso: la app no cambia fechas ni horas del EDP, eso lo define el usuario
+    const pa = c.pers.find(p => p.desde && p.desde <= desde && (!p.hasta || p.hasta >= desde));
     const x = D.hasOCP && pa && pa.oc_hasta && !final ? ocCruce(a, c, pa) : null;
-    if (x) {
-      if (desde <= x.cut) {   // EDP 1: los días hasta el borde de la OC (solo las horas de esos días; lo arrastrado pasa al EDP 2)
-        const r1 = a.modalidad === 'hora' ? hrsEntre(c, desde, x.cut) : null;
-        Object.assign(e, {hasta: x.cut, oc: pa.oc || e.oc, periodo_id: pa.id}); if (r1 != null) e.cantidad = Math.min(r1, c.base);
-        EDP_EXT = null; EDP_OC = {k: 1, p: pa, r1, x};
-      } else if (c.edps.some(z => z.hasta === x.cut)) {   // EDP 2: los días restantes, completa la base
-        Object.assign(e, {hasta: pa.hasta || e.hasta, oc: pa.oc || e.oc, periodo_id: pa.id});
-        if (a.modalidad === 'hora') { const r2 = Math.round((c.arrastre + hrsEntre(c, desde, pa.hasta)) * 10) / 10;   // solo las horas de este período
-          e.cantidad = Math.min(r2, c.base); EDP_EXT = r2 > c.base + 0.05 ? {real: r2, base: c.base, extra: Math.round((r2 - c.base) * 10) / 10} : null; }
-        EDP_OC = {k: 2, p: pa, x, ya: Math.round((+pa.cantidad - c.base) * 10) / 10};
-      }
-    }
+    if (x) EDP_OC = {k: desde <= x.cut ? 1 : 2, p: pa, x};
   }
   modal(`<h3>${nuevo ? (final ? 'EDP final' : 'Nuevo EDP') : 'EDP N° ' + e.n} · ${esc(a.descripcion)}</h3>
     <div class="f">
@@ -1087,9 +1075,8 @@ function formEdp(a, e, final) {
       <div><label>N° factura (opcional, Finanzas)</label><input id="eFa" value="${esc(e.factura || '')}"></div>
       <div><label>Fecha de pago (opcional, Finanzas)</label><input type="date" id="ePg" value="${e.fecha_pago || ''}"></div>
     </div>
-    ${nuevo && EDP_OC ? `<div class="msg" style="margin-top:10px;background:#fff4e5;border-left:4px solid #b45309;padding:8px 10px">✂️ <b>Período ${EDP_OC.p.n} en 2 EDP</b>: la OC ${esc(EDP_OC.p.oc || '')} cubre del ${fd(EDP_OC.p.oc_desde)} al ${fd(EDP_OC.p.oc_hasta)} y el uso se sale de ese rango.<br>${EDP_OC.k === 1
-      ? `Este es el <b>EDP 1</b>: del ${fd(e.desde)} al ${fd(EDP_OC.x.cut)}${EDP_OC.r1 != null ? `, <b>${nf(e.cantidad, 1)} h</b> trabajadas en esos días${EDP_OC.r1 > e.cantidad ? ` (se trabajaron ${nf(EDP_OC.r1, 1)} h; se cobra hasta la base)` : ''}` : ''}. Después cree el <b>EDP 2</b> con los días desde el ${fd(EDP_OC.x.d2)}: completará lo que falta para las ${nf(+EDP_OC.p.cantidad || 0)} ${unidadMod(a.modalidad)}.`
-      : `Este es el <b>EDP 2</b>: del ${fd(e.desde)}${e.hasta ? ' al ' + fd(e.hasta) : ''}. Ya se cobraron ${nf(EDP_OC.ya, 1)} ${unidadMod(a.modalidad)} en el EDP 1; este completa <b>${nf(c.base, 1)} ${unidadMod(a.modalidad)}</b> para llegar a ${nf(+EDP_OC.p.cantidad || 0)}. Lo que sobre pasa al período siguiente.`}</div>` : ''}
+    ${nuevo && EDP_OC ? `<div class="msg" style="margin-top:10px;background:#fff4e5;border-left:4px solid #b45309;padding:8px 10px">✂️ <b>Ojo: el período ${EDP_OC.p.n} va en 2 EDP.</b> La OC ${esc(EDP_OC.p.oc || '')} cubre del ${fd(EDP_OC.p.oc_desde)} al ${fd(EDP_OC.p.oc_hasta)} y el uso se sale de ese rango.<br>
+      Corte: <b>EDP 1 del ${fd(EDP_OC.x.d1)} al ${fd(EDP_OC.x.cut)}</b>${EDP_OC.x.hrs1 != null ? ` (${nf(EDP_OC.x.hrs1, 1)} h trabajadas en esos días)` : ''} y <b>EDP 2 desde el ${fd(EDP_OC.x.d2)}</b>; juntos suman ${nf(+EDP_OC.p.cantidad || 0)} ${unidadMod(a.modalidad)} y lo que sobre pasa al período siguiente. ${EDP_OC.k === 1 ? 'Revise que el "Hasta (corte)" de este EDP sea el ' + fd(EDP_OC.x.cut) + '.' : 'Este sería el EDP 2.'}</div>` : ''}
     <div class="small" id="eNoc" style="margin-top:8px"></div>
     <div class="small" id="eDocs" style="margin-top:4px;color:#1f4e79"></div>
     <div class="big" style="margin-top:12px" id="eTot"></div>
