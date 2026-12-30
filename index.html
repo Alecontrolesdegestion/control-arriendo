@@ -952,10 +952,12 @@ function renderResumen() {
       <tbody>${vis.map(fila).join('')}</tbody><tfoot><tr><td colspan="4">Total ${key}</td>${AMT('rs:' + key + ':m', 'Total ' + key + ' · ' + mesTxt(ym), S(vis, E => ventaMes(E, ym)), true)}${AMT('rs:' + key + ':s', 'Total ' + key + ' · ' + mesTxt(ymSig), S(vis, E => ventaMes(E, ymSig)))}${AMT('rs:' + key + ':t', 'Total ' + key + ' · contratos', S(vis, E => E.total))}</tr></tfoot></table></div>`; };
   box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">Resumen de ventas</h2>
       <div class="cap">Venta de cada arriendo según el criterio de Finanzas: desde el 28-11-2026 cada EDP se reparte por día (monto ÷ días del período × días del mes; abierto = 30 días); los anteriores, completos en su mes de inicio. Movilización en el primer EDP, desmovilización en el último; servicios terminados con lo realmente cobrado (montos netos). Pinche un equipo para ver el cálculo. Mes ${fin}.</div></div>
-      <div class="noprint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label><button class="sm" id="rsXls" title="Descarga el detalle del cálculo de la venta del mes">⬇ Excel del mes</button></div></div>
+      <div class="noprint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="font-size:13px">Mes: <select id="rsMes" style="width:auto">${opts}</select></label><button class="sm" id="rsFac" title="Ir al total facturado por mes" style="background:#1e8e3e;color:#fff;border-color:#1e8e3e">🧾 Facturado</button><button class="sm" id="rsXls" title="Descarga el detalle del cálculo de la venta del mes">⬇ Excel del mes</button></div></div>
     <div class="rs-top"><div class="rs-izq"><div class="tblwrap" style="margin:0"><table class="rs-sum"><thead><tr><th></th><th class="n">Vendido en ${esc(mesTxt(ym))}</th><th class="n">Acumulado ${anio} (ene–${esc(mesCorto(ym).slice(0, 3))})</th><th class="n">Proyección ${esc(mesTxt(ymSig))}</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr class="rw" data-rs="${k}"><td>${l} <span class="small muted">· detalle ›</span>${notaMeses(arr, anio, ym)}</td>${AMT('rs:' + k + ':m:' + ym, l.slice(3) + ' · ' + mesTxt(ym), vm(arr), true)}${AMT('rs:' + k + ':a:' + ym, l.slice(3) + ' · acumulado ' + anio, va(arr))}${AMT('rs:' + k + ':s:' + ymSig, l.slice(3) + ' · ' + mesTxt(ymSig), vs(arr))}</tr>`).join('')}
-      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr></tfoot></table></div><div id="perdBox">${(() => { try { return perdidaHTML(); } catch (e) { console.error(e); return ''; } })()}</div></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
+      </tbody><tfoot><tr class="rw" data-rs="tot"><td>Total general</td>${AMT('rs:tot:m:' + ym, 'Total · ' + mesTxt(ym), vm(EQ), true)}${AMT('rs:tot:a:' + ym, 'Total · acumulado ' + anio, va(EQ), true)}${AMT('rs:tot:s:' + ymSig, 'Total · ' + mesTxt(ymSig), vs(EQ), true)}</tr>${(() => { try { const fA = (() => { let t = 0; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) t += facMes(m); return t; })(), fM = facMes(ym), fS = facMes(ymSig);
+        return `<tr class="rw" data-fgo="1" style="cursor:pointer"><td style="color:#1e8e3e">✅ De eso, ya facturado <span class="small muted">· ver facturas ›</span></td>${AMT('rs:fac:m:' + ym, 'Ya facturado · ' + mesTxt(ym), fM)}${AMT('rs:fac:a:' + ym, 'Ya facturado · acumulado ' + anio, fA)}${AMT('rs:fac:s:' + ymSig, 'Ya facturado · ' + mesTxt(ymSig), fS)}</tr><tr><td style="color:#a35f00">⏳ Por facturar</td>${AMT('rs:pf:m:' + ym, 'Por facturar · ' + mesTxt(ym), vm(EQ) - fM)}${AMT('rs:pf:a:' + ym, 'Por facturar · acumulado ' + anio, va(EQ) - fA)}${AMT('rs:pf:s:' + ymSig, 'Por facturar · ' + mesTxt(ymSig), vs(EQ) - fS)}</tr>`; } catch (e) { console.error(e); return ''; } })()}</tfoot></table></div><div id="perdBox">${(() => { try { return perdidaHTML(); } catch (e) { console.error(e); return ''; } })()}</div></div><div class="rs-der">${(() => { try { return ocupHTML(); } catch (e) { return ''; } })()}${metaHTML(EQ, ym, ymHoy)}</div></div>
+    <div id="facBox">${(() => { try { return facHTML(ym, vm(EQ)); } catch (e) { console.error(e); return ''; } })()}</div>
     ${(() => { try { return provHTML(ym); } catch (e) { console.error(e); return ''; } })()}
     <div id="icBox" data-ym="${ym}">${(() => { try { return icHTML(ym); } catch (e) { console.error(e); return ''; } })()}</div>
     ${tabla('🚜 Maquinaria: dónde está, hasta cuándo y cuánto vende', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
@@ -963,6 +965,9 @@ function renderResumen() {
   box.hidden = false;
   $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
   if ($('rsXls')) $('rsXls').onclick = () => ventaExcel(ym, EQ);
+  if ($('rsFac')) $('rsFac').onclick = () => { const c = $('facCard'); if (c) c.scrollIntoView({behavior: 'smooth', block: 'start'}); else alert('Todavía no hay EDP con N° de factura.'); };
+  box.querySelectorAll('[data-fgo]').forEach(el => el.onclick = ev => { if (ev.target.closest('.amt')) return; const c = $('facCard'); if (c) c.scrollIntoView({behavior: 'smooth', block: 'start'}); });
+  facBind(box);
   box.querySelectorAll('[data-rs]').forEach(el => el.onclick = ev => { if (ev.target.closest('.kadd') || ev.target.closest('.amt')) return; detalleRes(el.dataset.rs, ym, EQ); });
   box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ym); });
 }
@@ -982,6 +987,41 @@ function provHTML(ym) {
     <tfoot><tr><td colspan="7"><b>Total provisión ${esc(mesTxt(ym))}</b></td>${AMT('pv:' + ym + ':tot', 'Provisión ' + mesTxt(ym), P.tEnv, true)}</tr></tfoot></table></div>
     ${P.por.length ? `<div class="small" style="margin-top:6px">Además, <b>por enviar al cliente</b> (EDP en borrador): ${P.por.map(e => `${esc(e.pat || e.eq)} N° ${esc(e.n ?? '')} ${clp(+e.neto || 0)}`).join(' · ')}.</div>` : ''}</div>`;
 }
+/* ===== FACTURADO por mes del servicio (Finanzas, dic-2026): cada EDP con N° de factura se cuenta en el mes en que se hizo el trabajo, con la misma regla de la venta ===== */
+const tieneFac = e => e && e.nFac != null && String(e.nFac).trim() !== '';
+function facPartes(e) {   // reparte el neto del EDP en los meses del servicio; las partes suman exacto el neto
+  const d1 = ymdE(e.desde), d2 = ymdE(e.hasta) || d1, neto = Math.round(+e.neto || 0); if (!d1 || !neto) return [];
+  if (d1 < PRORR_DESDE || d2 <= d1) return [{m: d1.slice(0, 7), v: neto, dias: null, L: null}];
+  const L = Math.round((dU(d2) - dU(d1)) / 864e5) + 1, out = []; let m = d1.slice(0, 7), acc = 0;
+  for (let k = 0; k < 36 && m <= d2.slice(0, 7); k++, m = mesSum(m, 1)) { const a = d1 > m + '-01' ? d1 : m + '-01', f = finMesU(m), b = d2 < f ? d2 : f, dd = Math.round((dU(b) - dU(a)) / 864e5) + 1;
+    if (dd > 0) out.push({m, v: Math.round(neto * dd / L), dias: dd, L}); }
+  out.forEach(x => { acc += x.v; }); if (out.length) out[out.length - 1].v += neto - acc;
+  return out;
+}
+function facDatos() {   // todas las facturas con su reparto por mes
+  const L = ((STATE && STATE.data && STATE.data.edp) || []).filter(tieneFac), F = [], M = {};
+  L.forEach(e => facPartes(e).forEach(p => { F.push({e, ...p}); M[p.m] = (M[p.m] || 0) + p.v; }));
+  return {F, M, tot: L.reduce((t, e) => t + Math.round(+e.neto || 0), 0), n: L.length};
+}
+const facMes = ym => facDatos().M[ym] || 0;
+function facHTML(ym, ventaYm) {
+  const D = facDatos(); if (!D.n) return '';
+  const ms = Object.keys(D.M).sort(), ymHoy = hoyU().slice(0, 7);
+  const filasMes = ms.map(m => `<tr class="rw" data-fm="${m}" style="cursor:pointer${m === ym ? ';background:#e8f5e9;font-weight:700' : ''}"><td>${esc(mesTxt(m))}${m === ym ? ' ◀' : ''}</td><td class="n">${D.F.filter(x => x.m === m).length}</td>${AMT('fac:' + m, 'Facturado · ' + mesTxt(m), D.M[m], m === ym)}</tr>`).join('');
+  const fm = ym ? D.F.filter(x => x.m === ym).sort((a, b) => String(a.e.nFac).localeCompare(String(b.e.nFac), 'es', {numeric: true})) : [], tm = fm.reduce((t, x) => t + x.v, 0);
+  const det = fm.map(x => { const e = x.e; return `<tr><td><b>${esc(e.nFac)}</b></td><td><b>${esc(e.pat || '')}</b> <span class="small muted">${esc(String(e.eq || '').slice(0, 45))}</span></td><td>${esc(e.mand || '')}</td><td>N° ${esc(e.n ?? '')}</td><td>${fdU(ymdE(e.desde))} al ${fdU(ymdE(e.hasta))}</td>${AMT('fcn:' + e.nFac + ':' + e.n, 'Factura ' + e.nFac + ' (EDP completo)', Math.round(+e.neto || 0))}<td class="small">${x.dias == null ? 'completo en su mes de inicio' : `${clp(Math.round(+e.neto || 0))} ÷ ${x.L} días × ${x.dias} días`}</td>${AMT('fcm:' + e.nFac + ':' + ym, 'Factura ' + e.nFac + ' · ' + mesTxt(ym), x.v, true)}</tr>`; }).join('');
+  const pf = ventaYm != null ? ventaYm - tm : null;
+  const k = (lab, v, col, sub) => `<div class="kpi" style="flex:1;min-width:170px"><div class="cap">${lab}</div><div style="font-size:19px;font-weight:700;color:${col}">${clp(v)}</div>${sub ? `<div class="cap">${sub}</div>` : ''}</div>`;
+  return `<div class="card" id="facCard" style="margin-top:10px;border-left:5px solid #1e8e3e"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><h3 style="margin:0;font-size:15px;color:var(--navy)">🧾 Facturado${ym ? ' · ' + esc(mesTxt(ym)) : ''}</h3><span class="cap">Por mes del servicio · montos netos · al ${fdU(hoyU())}</span></div>
+    <div class="cap" style="margin:4px 0 8px">Cada factura (EDP con N° de factura) se cuenta en el mes en que se hizo el trabajo, aunque se emita después: con la misma regla de la venta (desde el 28-11-2026 se reparte por día; antes, completa en su mes de inicio). Elija el mes arriba o pinche un mes de la tabla.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">${ym ? k('✅ Facturado del mes', tm, '#1e8e3e', `${fm.length} factura(s) con trabajo en ${esc(mesTxt(ym))}`) : ''}${ym && pf != null ? k('🛒 Venta del mes (trabajo realizado)', ventaYm, '#0b2f5b', 'facturado + por facturar') : ''}${ym && pf != null ? k('⏳ Por facturar del mes', pf, pf < -1 ? '#b3261e' : '#a35f00', pf < -1 ? '⚠ lo facturado supera la venta del mes: revise los datos del EDP' : ym > ymHoy ? 'mes futuro: proyección' : 'EDP enviados, borradores, sin EDP o sin OC') : ''}${k('🧾 Total facturado a la fecha', D.tot, '#1e8e3e', `${D.n} factura(s), todos los meses`)}</div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start"><div class="tblwrap" style="flex:0 1 330px;margin:0"><table><thead><tr><th>Mes del servicio</th><th class="n">Facturas</th><th class="n">Facturado</th></tr></thead><tbody>${filasMes}</tbody>
+      <tfoot><tr><td colspan="2"><b>Total general a la fecha</b></td>${AMT('fac:tot', 'Total facturado a la fecha', D.tot, true)}</tr></tfoot></table></div>
+    ${ym ? `<div class="tblwrap" style="flex:1 1 520px;margin:0"><table><thead><tr><th>Factura</th><th>Equipo</th><th>Cliente</th><th>EDP</th><th>Período del EDP</th><th class="n">Neto EDP</th><th>Cálculo</th><th class="n">Parte de ${esc(mesCorto(ym))}</th></tr></thead><tbody>${det || `<tr><td colspan="8" class="muted">Sin facturas con trabajo en ${esc(mesTxt(ym))}.</td></tr>`}</tbody>
+      <tfoot><tr><td colspan="7"><b>Total facturado ${esc(mesTxt(ym))}</b></td>${AMT('fac:m:' + ym, 'Facturado · ' + mesTxt(ym), tm, true)}</tr></tfoot></table></div>` : ''}</div>
+    <div class="small muted" style="margin-top:6px">Una factura de un EDP que abarca dos meses se reparte entre ambos (ej. calicatas: 1 día en noviembre y 11 en diciembre). El total general es la suma de los netos de todas las facturas.</div></div>`;
+}
+function facBind(box) { box.querySelectorAll('[data-fm]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; RES_MES = tr.dataset.fm; renderResumen(); try { markSel(); } catch (er) {} const c = $('facCard'); if (c) c.scrollIntoView({block: 'start'}); }); }
 function ventaExcel(ym, EQ) {   // Excel de la venta del mes: cada pieza con su cálculo, para Finanzas y gerencia
   const m1 = ym + '-01', filas = [];
   EQ.forEach(E => piezasEquipo(E).forEach(p => { const q = piezaMes(p, ym); if (!q || q.v < 0.5) return;
@@ -1003,7 +1043,11 @@ function ventaExcel(ym, EQ) {   // Excel de la venta del mes: cada pieza con su 
   const PV = provDatos(ym), prov = {nombre: 'Provisión sin factura', cols: [['EDP N°', 8], ['Patente', 11], ['Equipo', 40], ['Cliente', 26], ['Desde', 12], ['Hasta', 12], ['OC', 16], ['Enviado', 12], ['Estado HES', 20], ['Monto neto $', 16]].map(([t, w]) => ({t, w})),
     filas: [...[...PV.env, ...PV.por].map(e => [e.n ?? '', e.pat || '', e.eq || '', e.mand || '', ymdE(e.desde), ymdE(e.hasta), e.oc || '', ymdE(e.envio), e.hes === 'EDP no enviado' ? 'Por enviar al cliente' : e.hes || '', Math.round(+e.neto || 0)]),
       [], ['TOTAL ENVIADOS SIN FACTURA', '', '', '', '', '', '', '', '', Math.round(PV.tEnv)], ...(PV.por.length ? [['Por enviar al cliente (borrador)', '', '', '', '', '', '', '', '', Math.round(PV.tPor)]] : [])]};
-  const blob = xlsxLibro([det, prov, res, how]), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Venta maquinaria ${mesTxt(ym)} (al ${hoyU()}).xlsx`; document.body.appendChild(a); a.click(); a.remove();
+  const FD = facDatos(), fac = {nombre: 'Facturado', cols: [['Mes del servicio', 18], ['N° factura', 11], ['EDP N°', 8], ['Patente', 11], ['Equipo / servicio', 40], ['Cliente', 26], ['Desde', 12], ['Hasta', 12], ['Neto EDP $', 15], ['Cálculo', 34], ['Facturado del mes $', 17]].map(([t, w]) => ({t, w})),
+    filas: [...Object.keys(FD.M).sort().flatMap(m => [...FD.F.filter(x => x.m === m).map(x => [mesTxt(m), String(x.e.nFac), x.e.n ?? '', x.e.pat || '', x.e.eq || '', x.e.mand || '', ymdE(x.e.desde), ymdE(x.e.hasta), Math.round(+x.e.neto || 0), x.dias == null ? 'completo en su mes de inicio' : `${Math.round(+x.e.neto || 0)} ÷ ${x.L} días × ${x.dias} días`, x.v]), ['TOTAL ' + mesTxt(m).toUpperCase(), '', '', '', '', '', '', '', '', '', FD.M[m]], []]),
+      ['TOTAL GENERAL FACTURADO A LA FECHA', '', '', '', '', '', '', '', '', '', FD.tot], [], ['Por mes del servicio: cada factura cuenta en el mes en que se hizo el trabajo, con la misma regla de la venta. Montos netos.']]};
+  res.cols.push({t: 'Ya facturado $', w: 16}, {t: 'Por facturar $', w: 16}); res.filas.forEach(f => { const m = ms.find(x => mesTxt(x) === f[0]), v = m ? (FD.M[m] || 0) : 0; f.push(v, f[3] - v); });
+  const blob = xlsxLibro([det, fac, prov, res, how]), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Venta maquinaria ${mesTxt(ym)} (al ${hoyU()}).xlsx`; document.body.appendChild(a); a.click(); a.remove();
 }
 function notaMeses(arr, anio, ym) {   // de qué meses viene el acumulado (para no confundir cuando el mes va en $0)
   const ms = []; for (let m = anio + '-01'; m <= ym; m = mesSum(m, 1)) { const v = arr.reduce((t, E) => t + ventaMes(E, m), 0); if (v > 0.5) ms.push(m); }
@@ -1035,11 +1079,13 @@ function renderResumenTotal(EQ, modo, hoy) {   // total vendido: todo el histori
     <div class="tblwrap" style="margin-top:10px"><table class="rs-sum"><thead><tr><th></th><th class="n">Total ${esc(tit.toLowerCase())}</th><th class="n">Hasta ${esc(mesTxt(ymHoy))}</th><th class="n">Por devengar</th></tr></thead><tbody>
       ${[['maq', '🚜 Maquinaria', maq], ['srv', '🛠️ Servicios', srv]].map(([k, l, arr]) => `<tr><td>${l}</td>${AMT('rst:' + k + modo, l.slice(3) + ' · ' + tit, S(arr, ven), true)}${AMT('rsh:' + k + modo, l.slice(3) + ' · hasta ' + mesTxt(ymHoy), S(arr, aHoy))}${AMT('rsp:' + k + modo, l.slice(3) + ' · por devengar', S(arr, ven) - S(arr, aHoy))}</tr>`).join('')}
       </tbody><tfoot><tr><td>Total general</td>${AMT('rst:tot' + modo, 'Total · ' + tit, S(EQ, ven), true)}${AMT('rsh:tot' + modo, 'Total · hasta ' + mesTxt(ymHoy), S(EQ, aHoy), true)}${AMT('rsp:tot' + modo, 'Total · por devengar', S(EQ, ven) - S(EQ, aHoy), true)}</tr></tfoot></table></div>
+    <div id="facBox">${(() => { try { return facHTML(null, null); } catch (e) { console.error(e); return ''; } })()}</div>
     ${tabla('🚜 Maquinaria', maq, 'maquinaria')}${tabla('🛠️ Servicios', srv, 'servicios')}
     <div class="small muted" style="margin-top:6px">Pinche un equipo para ver su venta mes a mes. La movilización y desmovilización se reparten en partes iguales en los meses del servicio.</div></div>`;
   box.hidden = false;
   $('rsMes').onchange = e => { RES_MES = e.target.value; renderResumen(); try { markSel(); } catch (er) {} };
   box.querySelectorAll('tr[data-rq]').forEach(tr => tr.onclick = ev => { if (ev.target.closest('.amt')) return; detalleEquipo(EQ.find(E => E.x.id === tr.dataset.rq), ymHoy); });
+  facBind(box);
 }
 function detalleRes(key, ym, EQ) {
   const arr = EQ.filter(E => key === 'tot' || (key === 'srv') === E.serv).map(E => ({E, v: ventaMes(E, ym)})).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
